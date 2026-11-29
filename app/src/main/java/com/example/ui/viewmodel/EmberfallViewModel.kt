@@ -88,6 +88,9 @@ class EmberfallViewModel(application: Application) : AndroidViewModel(applicatio
   private val _runState = MutableStateFlow<RunState?>(null)
   val runState: StateFlow<RunState?> = _runState.asStateFlow()
 
+  private val _startingEndlessRun = MutableStateFlow(false)
+  val startingEndlessRun: StateFlow<Boolean> = _startingEndlessRun.asStateFlow()
+
   private val _selectedGroup = MutableStateFlow<GroupResolution?>(null)
   val selectedGroup: StateFlow<GroupResolution?> = _selectedGroup.asStateFlow()
 
@@ -210,8 +213,17 @@ class EmberfallViewModel(application: Application) : AndroidViewModel(applicatio
   }
 
   fun navigateTo(dest: AppDestination) {
+    if (dest != AppDestination.ClassSelect) {
+      _startingEndlessRun.value = false
+    }
     audioEngine.playSfx(MinimalSfx.UI_CLICK, volume = 0.65f)
     _destination.value = dest
+  }
+
+  fun beginEndlessClassSelection() {
+    if (!settings.value.endlessModeUnlocked) return
+    _startingEndlessRun.value = true
+    navigateTo(AppDestination.ClassSelect)
   }
 
   fun startNewRun(
@@ -220,6 +232,8 @@ class EmberfallViewModel(application: Application) : AndroidViewModel(applicatio
     unlitCovenantActive: Boolean = false,
     dreadLevel: Int = 0,
   ) {
+    val endlessMode = _startingEndlessRun.value
+    _startingEndlessRun.value = false
     audioEngine.playSfx(MinimalSfx.SELECT, volume = 0.85f)
     viewModelScope.launch {
       val shadeDeck = repository.loadShadeDeckIds()
@@ -232,6 +246,7 @@ class EmberfallViewModel(application: Application) : AndroidViewModel(applicatio
         previousRunDeckIds = shadeDeck,
         unlitCovenantActive = unlitCovenantActive && heroClass == HeroClass.THE_UNLIT,
         dreadLevel = dreadLevel,
+        endlessMode = endlessMode,
       )
       _runState.value = newRun
       _selectedGroup.value = null
@@ -757,7 +772,7 @@ class EmberfallViewModel(application: Application) : AndroidViewModel(applicatio
           damageDealt = dmgDealt,
           guardGained = 4,
           isEcho = true,
-          cardName = "PRATYABHIJÑĀ!",
+          cardName = "ILLUSION SHATTERED",
         )
       } else {
         audioEngine.playSfx(MinimalSfx.SELECT, volume = 0.85f)
@@ -897,6 +912,21 @@ class EmberfallViewModel(application: Application) : AndroidViewModel(applicatio
       commitRunUpdate(result.run)
       _destination.value = AppDestination.Rewards
     }
+  }
+
+  fun continueRunIntoEndless() {
+    val current = _runState.value ?: return
+    val result = GameEngine.execute(current, GameCommand.ContinueIntoEndless)
+    if (!result.accepted) {
+      _boardFeedback.value = result.rejectionReason?.message
+      return
+    }
+    unlockEndlessMode()
+    _selectedGroup.value = null
+    _selectedSwapCoord.value = null
+    _boardFeedback.value = null
+    commitRunUpdate(result.run)
+    _destination.value = AppDestination.ActMap
   }
 
   fun pickRewardCard(cardDefId: String) {
@@ -1244,6 +1274,10 @@ class EmberfallViewModel(application: Application) : AndroidViewModel(applicatio
     viewModelScope.launch { repository.updateOneTapBoardFire(enabled) }
   }
 
+  fun dismissFirstCombatGuide() {
+    viewModelScope.launch { repository.updateFirstCombatGuideSeen(true) }
+  }
+
   // --- Lyria 3 Soundtrack Studio & Cache Orchestration ---
 
   private fun hydrateCachedSoundtracks() {
@@ -1388,11 +1422,18 @@ class EmberfallViewModel(application: Application) : AndroidViewModel(applicatio
 
   private fun commitRunUpdate(updated: RunState) {
     _runState.value = updated
+    if (updated.runWon && updated.currentAct == 3 && !updated.endlessMode) {
+      unlockEndlessMode()
+    }
     if (updated.runWon || updated.gameOverReason != null) {
       enqueuePersistence(PersistRequest.RecordFinished(updated))
     } else {
       enqueuePersistence(PersistRequest.SaveActive(updated))
     }
+  }
+
+  private fun unlockEndlessMode() {
+    viewModelScope.launch { repository.updateEndlessModeUnlocked(true) }
   }
 
   private fun enqueuePersistence(request: PersistRequest) {

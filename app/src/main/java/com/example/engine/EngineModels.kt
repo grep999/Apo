@@ -700,10 +700,10 @@ enum class CommandRejectionReason(val message: String) {
   REROLL_ALREADY_USED("Card draft can only be transmuted once per reward."),
   INSUFFICIENT_HP("Not enough HP to risk stoking the kiln."),
   NO_PASSIVE_POINTS("No unspent Passive Engraving points."),
-  PASSIVE_NODE_LOCKED("Prerequisite Upāya Circuit node must be etched first."),
-  SUPPORT_UNAVAILABLE("Selected Dhāraṇā Support is not available."),
-  ARTIFACT_UNAVAILABLE("Selected Tantric Artifact is not available."),
-  WITNESS_ALREADY_USED("You have already practiced Sākṣī Witnessing this turn."),
+  PASSIVE_NODE_LOCKED("Unlock the prerequisite Skill Tree node first."),
+  SUPPORT_UNAVAILABLE("Selected support is not available."),
+  ARTIFACT_UNAVAILABLE("Selected artifact is not available."),
+  WITNESS_ALREADY_USED("Witness can only be used once per turn."),
   RUN_TERMINATED("Expedition has already ended."),
 }
 
@@ -730,6 +730,7 @@ sealed class GameCommand {
   data class BindArtifact(val artifactId: String) : GameCommand()
   data object SkipArtifactChoice : GameCommand()
   data object FinishRewards : GameCommand()
+  data object ContinueIntoEndless : GameCommand()
   data object CampfireRest : GameCommand()
   data class CampfireUpgradeCard(val cardUid: Long) : GameCommand()
   data object CampfireGamble : GameCommand()
@@ -763,6 +764,7 @@ sealed class GameCommand {
     is BindArtifact -> "BIND_ARTIFACT:$artifactId"
     SkipArtifactChoice -> "SKIP_ARTIFACT"
     FinishRewards -> "FINISH_REWARDS"
+    ContinueIntoEndless -> "CONTINUE_ENDLESS"
     CampfireRest -> "CAMP_REST"
     is CampfireUpgradeCard -> "CAMP_UPGRADE:$cardUid"
     CampfireGamble -> "CAMP_GAMBLE"
@@ -817,6 +819,7 @@ sealed class GameCommand {
         "BIND_ARTIFACT" -> BindArtifact(arg)
         "SKIP_ARTIFACT" -> SkipArtifactChoice
         "FINISH_REWARDS" -> FinishRewards
+        "CONTINUE_ENDLESS" -> ContinueIntoEndless
         "CAMP_REST" -> CampfireRest
         "CAMP_UPGRADE" -> CampfireUpgradeCard(arg.toLong())
         "CAMP_GAMBLE" -> CampfireGamble
@@ -875,10 +878,12 @@ data class RunState(
   val stats: RunStats = RunStats(),
   val growth: CharacterGrowthState = CharacterGrowthState(),
   val commandLog: List<String> = emptyList(),
+  val endlessMode: Boolean = false,
+  val endlessDepth: Int = 0,
 ) {
   companion object {
-    const val CURRENT_SCHEMA_VERSION = 3
-    const val CURRENT_ENGINE_VERSION = 3
-    const val CURRENT_CONTENT_VERSION = 3
+    const val CURRENT_SCHEMA_VERSION = 4
+    const val CURRENT_ENGINE_VERSION = 4
+    const val CURRENT_CONTENT_VERSION = 4
   }
 }

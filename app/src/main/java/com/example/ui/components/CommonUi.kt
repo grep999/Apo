@@ -67,7 +67,7 @@ fun ClassEmblemArt(
   val drawableRes = when (heroClass) {
     HeroClass.ASHEN_MONK -> R.drawable.ef_class_ashen_monk
     HeroClass.QUARRY_WITCH -> R.drawable.ef_class_quarry_witch
-    HeroClass.THE_UNLIT -> R.drawable.ef_class_the_unlit
+    HeroClass.THE_UNLIT -> R.drawable.ef_class_the_unlit_armor
   }
 
   Box(

@@ -1931,7 +1931,7 @@ class EmberfallEngineTest {
     assertTrue(fresh.growth.socketedSupportIds.isEmpty())
     assertTrue(fresh.growth.tantricArtifactIds.isEmpty())
     assertEquals(1, fresh.growth.maxSockets)
-    assertEquals("Āṇava Initiate", fresh.growth.stageTitle())
+    assertEquals("Initiate", fresh.growth.stageTitle())
 
     // 2. XP progression unlocks Lv2 (passive pt), Lv3 (2nd socket), and Lv6 (3rd socket)
     val lv2 = fresh.growth.gainXp(20)

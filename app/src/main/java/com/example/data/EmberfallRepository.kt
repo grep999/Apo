@@ -122,4 +122,6 @@ class EmberfallRepository(
   suspend fun updateColorblindSymbols(enabled: Boolean) = settingsDataStore.setColorblindSymbols(enabled)
   suspend fun updateTacticalHints(enabled: Boolean) = settingsDataStore.setShowTacticalHints(enabled)
   suspend fun updateOneTapBoardFire(enabled: Boolean) = settingsDataStore.setOneTapBoardFire(enabled)
+  suspend fun updateFirstCombatGuideSeen(seen: Boolean) = settingsDataStore.setFirstCombatGuideSeen(seen)
+  suspend fun updateEndlessModeUnlocked(unlocked: Boolean) = settingsDataStore.setEndlessModeUnlocked(unlocked)
 }

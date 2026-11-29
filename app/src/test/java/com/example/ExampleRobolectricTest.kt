@@ -3,6 +3,7 @@ package com.example
 import android.content.Context
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -49,11 +50,13 @@ import com.example.engine.*
 import com.example.ui.components.BoardJuiceFx
 import com.example.ui.components.FxCell
 import com.example.ui.components.FxWave
+import com.example.ui.components.InlineSpoilsAndGrowthOverlay
 import com.example.ui.screens.ActMapScreen
 import com.example.ui.screens.CampfireScreen
 import com.example.ui.screens.ClassSelectScreen
 import com.example.ui.screens.CombatArenaScreen
 import com.example.ui.screens.EventScreen
+import com.example.ui.screens.RunSummaryScreen
 import com.example.ui.screens.RewardsScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.TitleScreen
@@ -88,7 +91,110 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `run snapshot codec v3 roundtrip migrates v2 and rejects corrupt TileKind`() {
+  fun `endless carry forward preserves winning build and boss reward opens next region`() {
+    val completedActThree = GameEngine.startNewRun(HeroClass.THE_UNLIT, "ENDLESS-CARRY").copy(
+      currentAct = 3,
+      hp = 42,
+      cinders = 123,
+      runWon = true,
+    )
+    val continued = GameEngine.execute(completedActThree, GameCommand.ContinueIntoEndless)
+    assertTrue(continued.accepted)
+    assertTrue(continued.run.endlessMode)
+    assertEquals(1, continued.run.endlessDepth)
+    assertEquals(42, continued.run.hp)
+    assertEquals(123, continued.run.cinders)
+    assertEquals(completedActThree.masterDeck, continued.run.masterDeck)
+    assertEquals(completedActThree.relics, continued.run.relics)
+    assertTrue(continued.run.actMap.nodes.all { it.id.startsWith("endless_1_") })
+
+    val boss = continued.run.actMap.nodes.single { it.type == MapNodeType.BOSS }
+    val atBoss = continued.run.copy(
+      currentNodeId = boss.id,
+      pendingReward = RewardBundle(cindersEarned = 0, cardChoices = emptyList()),
+    )
+    val nextRegion = GameEngine.execute(atBoss, GameCommand.FinishRewards)
+    assertTrue(nextRegion.accepted)
+    assertEquals(2, nextRegion.run.endlessDepth)
+    assertTrue(nextRegion.run.endlessMode)
+    assertTrue(nextRegion.run.actMap.nodes.all { it.id.startsWith("endless_2_") })
+    assertNull(nextRegion.run.currentNodeId)
+
+    val rejectedActTwo = completedActThree.copy(currentAct = 2)
+    assertEquals(
+      CommandRejectionReason.RUN_TERMINATED,
+      GameEngine.execute(rejectedActTwo, GameCommand.ContinueIntoEndless).rejectionReason,
+    )
+  }
+
+  @Test
+  fun `endless map IDs are region scoped and enemy scaling is capped`() {
+    val seed = SeededRng.fromSeedString("ENDLESS-MAP")
+    val (regionOne, afterRegionOne) = CampaignGenerator.generateEndlessMap(1, seed)
+    val (regionTwo, _) = CampaignGenerator.generateEndlessMap(2, afterRegionOne)
+    assertEquals(regionOne.nodes.size, regionOne.nodes.map { it.id }.distinct().size)
+    assertTrue(regionOne.nodes.all { it.id.startsWith("endless_1_") })
+    assertTrue(regionTwo.nodes.all { it.id.startsWith("endless_2_") })
+    assertNotEquals(regionOne.nodes.map { it.id }, regionTwo.nodes.map { it.id })
+
+    fun hp(depth: Int) = CampaignGenerator.scaledEnemyHp(
+      nodeIndex = 8,
+      act = 3,
+      isElite = false,
+      isBoss = false,
+      dreadLevel = 0,
+      isShade = false,
+      shadeDeckSize = 0,
+      endlessDepth = depth,
+    )
+    assertTrue(hp(1) > hp(0))
+    assertEquals(hp(8), hp(20))
+  }
+
+  @Test
+  fun `Act Three victory exposes carry-forward action`() {
+    var continued = false
+    val winningRun = GameEngine.startNewRun(HeroClass.THE_UNLIT, "ENDLESS-CTA").copy(
+      currentAct = 3,
+      runWon = true,
+    )
+    composeTestRule.setContent {
+      EmberfallTheme {
+        RunSummaryScreen(
+          run = winningRun,
+          onReturnToTitle = {},
+          onContinueIntoEndless = { continued = true },
+        )
+      }
+    }
+
+    composeTestRule.onNodeWithTag("continue_into_endless_button").assertIsDisplayed().performClick()
+    assertTrue(continued)
+  }
+
+  @Test
+  fun `unlocked Endless title entry starts a new Endless run`() {
+    var started = false
+    composeTestRule.setContent {
+      EmberfallTheme {
+        TitleScreen(
+          activeRun = null,
+          onNewExpedition = {},
+          onContinueRun = {},
+          onOpenCompendium = {},
+          onOpenSettings = {},
+          endlessModeUnlocked = true,
+          onNewEndlessRun = { started = true },
+        )
+      }
+    }
+
+    composeTestRule.onNodeWithTag("new_endless_run_button").assertIsDisplayed().performClick()
+    assertTrue(started)
+  }
+
+  @Test
+  fun `run snapshot codec v4 roundtrip migrates v2 and v3 and rejects corrupt TileKind`() {
     val started = GameEngine.startNewRun(HeroClass.THE_UNLIT, "CODEC-V3", unlitCovenantActive = true, dreadLevel = 1)
     val nodeId = GameEngine.availableNodeIds(started).first()
     val inCombat = GameEngine.execute(started, GameCommand.ChooseNode(nodeId)).run
@@ -117,7 +223,21 @@ class ExampleRobolectricTest {
     assertEquals(5, decoded.combat?.player?.vigil)
     assertEquals(mutated.combat?.board?.grid, decoded.combat?.board?.grid)
 
-    // Verify v2 -> v3 migration cleanly maps legacy fogStacks -> fogTapsRemaining
+    val endlessStart = GameEngine.startNewRun(HeroClass.THE_UNLIT, "CODEC-ENDLESS")
+    val (endlessMap, nextMapRng) = CampaignGenerator.generateEndlessMap(2, endlessStart.rng.map)
+    val endlessRun = endlessStart.copy(
+      currentAct = 3,
+      actMap = endlessMap,
+      rng = endlessStart.rng.copy(map = nextMapRng),
+      endlessMode = true,
+      endlessDepth = 2,
+    )
+    val endlessDecoded = RunSnapshotCodec.decode(RunSnapshotCodec.encode(endlessRun))
+    assertTrue(endlessDecoded.endlessMode)
+    assertEquals(2, endlessDecoded.endlessDepth)
+    assertEquals(endlessMap.nodes.map { it.id }, endlessDecoded.actMap.nodes.map { it.id })
+
+    // Verify v2 migration cleanly maps legacy fogStacks -> fogTapsRemaining.
     val legacyObj = JSONObject(json)
     legacyObj.put("schemaVersion", 2)
     val legacyPlayer = legacyObj.getJSONObject("combat").getJSONObject("player")
@@ -125,8 +245,18 @@ class ExampleRobolectricTest {
     legacyPlayer.put("fogStacks", 2)
     legacyObj.getJSONObject("combat").getJSONObject("board").remove("sealedColumns")
     val migrated = RunSnapshotCodec.decode(legacyObj.toString())
-    assertEquals(3, migrated.schemaVersion)
+    assertEquals(RunState.CURRENT_SCHEMA_VERSION, migrated.schemaVersion)
     assertEquals(2, migrated.combat?.player?.fogTapsRemaining)
+
+    val legacyV3 = JSONObject(json).apply {
+      put("schemaVersion", 3)
+      remove("endlessMode")
+      remove("endlessDepth")
+    }
+    val migratedV3 = RunSnapshotCodec.decode(legacyV3.toString())
+    assertEquals(RunState.CURRENT_SCHEMA_VERSION, migratedV3.schemaVersion)
+    assertFalse(migratedV3.endlessMode)
+    assertEquals(0, migratedV3.endlessDepth)
 
     // Verify corrupt unknown TileKind throws IllegalArgumentException (never silently becomes Ember)
     val corruptJson = json.replace("\"ASH\"", "\"CORRUPT_TILE_XYZ\"").replace("\"HUE:GOLD\"", "\"CORRUPT_TILE_XYZ\"")
@@ -378,6 +508,62 @@ class ExampleRobolectricTest {
       composeTestRule.onAllNodesWithText(glyph).fetchSemanticsNodes().isNotEmpty()
     }
     assertTrue("Tile glyphs must remain visible during Fog", anyGlyphVisible)
+  }
+
+  @Test
+  fun `first combat guide is shown for a new player and can be skipped`() {
+    val started = GameEngine.startNewRun(HeroClass.ASHEN_MONK, "UI-FIRST-GUIDE")
+    val inCombat = GameEngine.execute(
+      started,
+      GameCommand.ChooseNode(GameEngine.availableNodeIds(started).first()),
+    ).run
+    val screenRun = mutableStateOf(inCombat)
+    var dismissed = false
+
+    composeTestRule.activityRule.scenario.onActivity { activity ->
+      activity.setContent {
+        EmberfallTheme {
+          CombatArenaScreen(
+            run = screenRun.value,
+            selectedGroup = null,
+            boardFeedback = null,
+            settings = PlayerSettings(firstCombatGuideSeen = false),
+            onTapBoardCell = { _, _ -> },
+            onConfirmSelectedGroup = {},
+            onUseChiselWand = { _, _, _ -> },
+            onProceedToCast = {},
+            onPlayCard = { _, _ -> },
+            onUseFlask = {},
+            onEndTurn = {},
+            onProceedVictory = {},
+            onProceedDefeat = {},
+            onDismissFirstCombatGuide = { dismissed = true },
+          )
+        }
+      }
+    }
+
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("first_combat_guide").assertIsDisplayed()
+    composeTestRule.onNodeWithText("FIRST FIGHT · 1/3").assertIsDisplayed()
+    composeTestRule.runOnUiThread {
+      val combat = requireNotNull(screenRun.value.combat)
+      screenRun.value = screenRun.value.copy(
+        combat = combat.copy(turn = combat.turn.copy(movesMadeThisTurn = 1)),
+      )
+    }
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithText("FIRST FIGHT · 2/3").assertIsDisplayed()
+    composeTestRule.runOnUiThread {
+      val combat = requireNotNull(screenRun.value.combat)
+      screenRun.value = screenRun.value.copy(
+        combat = combat.copy(turn = combat.turn.copy(phase = TurnPhase.CAST)),
+      )
+    }
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithText("FIRST FIGHT · 3/3").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("skip_first_combat_guide").performClick()
+    assertTrue("Skip should persist dismissal through the supplied callback", dismissed)
   }
 
   @Test
@@ -864,6 +1050,30 @@ class ExampleRobolectricTest {
 
     // Restore default clean state for other tests
     ds.setSfxEnabled(true)
+  }
+
+  @Test
+  fun `first combat guide dismissal persists through settings`() = runBlocking {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val ds = SettingsDataStore(context)
+    ds.setFirstCombatGuideSeen(false)
+    assertFalse(ds.settingsFlow.first().firstCombatGuideSeen)
+
+    ds.setFirstCombatGuideSeen(true)
+    assertTrue(ds.settingsFlow.first().firstCombatGuideSeen)
+  }
+
+  @Test
+  fun `Endless unlock persists through settings`() = runBlocking {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val ds = SettingsDataStore(context)
+    ds.setEndlessModeUnlocked(false)
+    assertFalse(ds.settingsFlow.first().endlessModeUnlocked)
+
+    ds.setEndlessModeUnlocked(true)
+    assertTrue(ds.settingsFlow.first().endlessModeUnlocked)
+
+    ds.setEndlessModeUnlocked(false)
   }
 
   @Test
@@ -1369,6 +1579,91 @@ class ExampleRobolectricTest {
   }
 
   @Test
+  fun inlineSpoilsConfirmsAChosenPassiveAsAnActiveBuildUpgrade() {
+    val started = GameEngine.startNewRun(HeroClass.ASHEN_MONK, "GROWTH-FEEDBACK")
+    val entered = GameEngine.enterNode(started, GameEngine.availableNodeIds(started).first())
+    var currentRun by mutableStateOf(
+      entered.copy(
+        growth = entered.growth.copy(unspentPassivePoints = 1),
+        combat = requireNotNull(entered.combat).copy(
+          turn = requireNotNull(entered.combat).turn.copy(phase = TurnPhase.COMBAT_WON),
+        ),
+        pendingReward = RewardBundle(
+          cindersEarned = 0,
+          cardChoices = emptyList(),
+          supportChoices = listOf("sup_prism_forge"),
+          artifactChoices = listOf("art_nada_damaru"),
+        ),
+      ),
+    )
+
+    composeTestRule.activityRule.scenario.onActivity { activity ->
+      activity.setContent {
+        EmberfallTheme {
+          InlineSpoilsAndGrowthOverlay(
+            run = currentRun,
+            onUnlockPassive = { id ->
+              val result = GameEngine.execute(currentRun, GameCommand.UnlockPassiveNode(id))
+              assertTrue(result.accepted)
+              currentRun = result.run
+            },
+            onSocketSupport = { id, slot ->
+              val result = GameEngine.execute(currentRun, GameCommand.SocketSupport(id, slot))
+              assertTrue(result.accepted)
+              currentRun = result.run
+            },
+            onSkipSupport = {},
+            onBindArtifact = { id ->
+              val result = GameEngine.execute(currentRun, GameCommand.BindArtifact(id))
+              assertTrue(result.accepted)
+              currentRun = result.run
+            },
+            onSkipArtifact = {},
+            onClaimRelic = {},
+            onSkipRelic = {},
+            onPickCard = {},
+            onSkipCard = {},
+            onRerollCards = {},
+            onAdvanceToNode = {},
+            onOpenFullMap = {},
+            onOpenLegacyRewards = {},
+          )
+        }
+      }
+    }
+
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("inline_passive_pass_foundry_1")
+      .performScrollTo()
+      .assertIsDisplayed()
+      .performClick()
+    composeTestRule.waitForIdle()
+
+    assertTrue(currentRun.growth.hasPassive("pass_foundry_1"))
+    composeTestRule.onNodeWithTag("growth_gain_confirmation").assertIsDisplayed()
+    composeTestRule.onNodeWithText("NOW ACTIVE IN YOUR BUILD").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Focused Breath", substring = true).assertIsDisplayed()
+    composeTestRule.onNodeWithText("+2 base power on every non-Ash board match.").assertIsDisplayed()
+
+    composeTestRule.onNodeWithTag("inline_socket_support_sup_prism_forge")
+      .performScrollTo()
+      .performClick()
+    composeTestRule.waitForIdle()
+    assertTrue(currentRun.growth.hasSupport("sup_prism_forge"))
+    composeTestRule.onNodeWithText("Support: Prism Forge").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Casting the signature skill creates 1 Prism tile.").assertIsDisplayed()
+
+    composeTestRule.onNodeWithTag("inline_bind_artifact_art_nada_damaru")
+      .performScrollTo()
+      .performClick()
+    composeTestRule.waitForIdle()
+    assertTrue(currentRun.growth.hasArtifact("art_nada_damaru"))
+    composeTestRule.onNodeWithText("Artifact: Rhythm Drum").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Every second board move in a turn adds +0.4× multiplier and +8 skill charge.")
+      .assertIsDisplayed()
+  }
+
+  @Test
   fun trikaProgressionMindIllusionCodecAndInlineSpoilsFlowWorkEndToEnd() {
     val started = GameEngine.startNewRun(HeroClass.ASHEN_MONK, "TRIKA-UI-TEST")
     val entered = GameEngine.enterNode(started, GameEngine.availableNodeIds(started).first())
@@ -1459,9 +1754,9 @@ class ExampleRobolectricTest {
         xpEarned = 45,
         leveledUp = true,
         supportChoices = listOf("sup_prism_forge"),
-        supportPicked = false,
+        supportPicked = true,
         artifactChoices = listOf("art_nada_damaru"),
-        artifactPicked = false,
+        artifactPicked = true,
       ),
     )
     var advancedNodeId: String? = null

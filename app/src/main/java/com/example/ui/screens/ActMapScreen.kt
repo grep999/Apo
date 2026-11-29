@@ -65,15 +65,23 @@ fun ActMapScreen(
   var inspectedRemnant by remember { mutableStateOf<RemnantDef?>(null) }
   var inspectedNode by remember { mutableStateOf<MapNode?>(null) }
 
-  val actName = when (run.currentAct) {
-    1 -> "Act I: The Scorched Threshold"
-    2 -> "Act II: The Obsidian Crucible"
-    else -> "Act III: The Ember Throne"
+  val actName = if (run.endlessDepth > 0) {
+    "ENDLESS FRONTIER • REGION ${run.endlessDepth}: ${endlessRegionName(run.endlessDepth)}"
+  } else {
+    when (run.currentAct) {
+      1 -> "Act I: The Scorched Threshold"
+      2 -> "Act II: The Obsidian Crucible"
+      else -> "Act III: The Ember Throne"
+    }
   }
-  val actAtmosphereTint = when (run.currentAct) {
-    1 -> Color(0xFF4A2E14) // Warm antique ochre-ember parchment glow
-    2 -> Color(0xFF2E211A) // Deep smoked crucible bronze
-    else -> Color(0xFF3A1A22) // Imperial twilight crimson-gold
+  val actAtmosphereTint = when {
+    run.endlessDepth <= 0 && run.currentAct == 1 -> Color(0xFF4A2E14)
+    run.endlessDepth <= 0 && run.currentAct == 2 -> Color(0xFF2E211A)
+    run.endlessDepth <= 0 -> Color(0xFF3A1A22)
+    (run.endlessDepth - 1) % 4 == 0 -> Color(0xFF3A1A22)
+    (run.endlessDepth - 1) % 4 == 1 -> Color(0xFF20313A)
+    (run.endlessDepth - 1) % 4 == 2 -> Color(0xFF2B3523)
+    else -> Color(0xFF382A43)
   }
 
   val rows = remember(run.actMap) {
@@ -198,7 +206,10 @@ fun ActMapScreen(
                 MapVitalChip("HP ${run.hp}/${run.maxHp}", CrimsonRuin)
                 MapVitalChip("${run.cinders}C", GildedBrass)
                 MapVitalChip("FL ${run.flasks}/${run.maxFlasks}", VerdantHeal)
-                MapVitalChip("R$targetRow/15", MoltenEmber)
+                MapVitalChip(
+                  if (run.endlessDepth > 0) "D${run.endlessDepth} • R$targetRow" else "R$targetRow/15",
+                  MoltenEmber,
+                )
               }
             }
             IconButton(
@@ -301,7 +312,11 @@ fun ActMapScreen(
           rows.forEach { (rowIdx, rowNodesRaw) ->
             val upperNodes = rowNodesRaw.sortedBy { it.col }
             val lowerNodes = rows[rowIdx - 1]?.sortedBy { it.col }.orEmpty()
-            val zoneBanner = biomeZoneBanner(act = run.currentAct, rowIdx = rowIdx)
+            val zoneBanner = if (run.endlessDepth > 0) {
+              endlessZoneBanner(region = run.endlessDepth, rowIdx = rowIdx)
+            } else {
+              biomeZoneBanner(act = run.currentAct, rowIdx = rowIdx)
+            }
 
             item(key = "row_$rowIdx") {
               Column(
@@ -659,6 +674,24 @@ private fun biomeZoneBanner(act: Int, rowIdx: Int): Pair<String, String>? = when
     else -> "ASHEN GATES" to "Final Ascent Begins"
   }
   else -> null
+}
+
+private fun endlessRegionName(region: Int): String = when ((region - 1).mod(4)) {
+  0 -> "Glassfall"
+  1 -> "Ashen Tidelands"
+  2 -> "Obsidian Wilds"
+  else -> "Ember Rift"
+}
+
+private fun endlessZoneBanner(region: Int, rowIdx: Int): Pair<String, String>? {
+  val name = endlessRegionName(region)
+  return when (rowIdx) {
+    CampaignGenerator.ACT_ROW_COUNT -> "REGION $region • $name GATE" to "Guardian beyond the Ember Throne"
+    10 -> "THE FAR FRONTIER" to "Landmarks ahead • elite threats"
+    5 -> "WAYFARER CROSSING" to "A branching route through $name"
+    1 -> "BEYOND THE THRONE" to "Endless Region $region"
+    else -> null
+  }
 }
 
 @Composable

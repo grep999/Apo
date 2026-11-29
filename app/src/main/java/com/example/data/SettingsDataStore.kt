@@ -20,6 +20,9 @@ data class PlayerSettings(
   val colorblindSymbols: Boolean = true,
   val showTacticalHints: Boolean = true,
   val oneTapBoardFire: Boolean = false,
+  // Keep the guide hidden until persisted preferences load; new installs explicitly default to unseen.
+  val firstCombatGuideSeen: Boolean = true,
+  val endlessModeUnlocked: Boolean = false,
 ) {
   val effectiveAudioOn: Boolean
     get() = !masterAudioMuted && (musicEnabled || sfxEnabled)
@@ -38,6 +41,8 @@ class SettingsDataStore(private val context: Context) {
     // EFB-014: Preserve the canonical user preference key while reading any prior v2 value as fallback.
     val ONE_TAP = booleanPreferencesKey("one_tap_board_fire")
     val ONE_TAP_V2_LEGACY = booleanPreferencesKey("one_tap_board_fire_v2")
+    val FIRST_COMBAT_GUIDE_SEEN = booleanPreferencesKey("first_combat_guide_seen")
+    val ENDLESS_MODE_UNLOCKED = booleanPreferencesKey("endless_mode_unlocked")
   }
 
   val settingsFlow: Flow<PlayerSettings> = context.emberfallDataStore.data.map { prefs ->
@@ -50,6 +55,8 @@ class SettingsDataStore(private val context: Context) {
       colorblindSymbols = prefs[Keys.COLORBLIND] ?: true,
       showTacticalHints = prefs[Keys.HINTS] ?: true,
       oneTapBoardFire = prefs[Keys.ONE_TAP] ?: prefs[Keys.ONE_TAP_V2_LEGACY] ?: false,
+      firstCombatGuideSeen = prefs[Keys.FIRST_COMBAT_GUIDE_SEEN] ?: false,
+      endlessModeUnlocked = prefs[Keys.ENDLESS_MODE_UNLOCKED] ?: false,
     )
   }
 
@@ -86,5 +93,13 @@ class SettingsDataStore(private val context: Context) {
       it[Keys.ONE_TAP] = enabled
       it.remove(Keys.ONE_TAP_V2_LEGACY)
     }
+  }
+
+  suspend fun setFirstCombatGuideSeen(seen: Boolean) {
+    context.emberfallDataStore.edit { it[Keys.FIRST_COMBAT_GUIDE_SEEN] = seen }
+  }
+
+  suspend fun setEndlessModeUnlocked(unlocked: Boolean) {
+    context.emberfallDataStore.edit { it[Keys.ENDLESS_MODE_UNLOCKED] = unlocked }
   }
 }

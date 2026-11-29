@@ -348,7 +348,7 @@ fun SpandaVimarsaLedgerHud(
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-              Text("SPANDA", fontSize = 8.sp, fontFamily = IbmPlexMonoFamily, color = KilnBrass, fontWeight = FontWeight.Bold)
+              Text("POWER", fontSize = 8.sp, fontFamily = IbmPlexMonoFamily, color = KilnBrass, fontWeight = FontWeight.Bold)
               Text("$spandaVal", fontSize = 13.sp, fontFamily = IbmPlexMonoFamily, color = WarmParchment, fontWeight = FontWeight.ExtraBold)
             }
           }
@@ -366,7 +366,7 @@ fun SpandaVimarsaLedgerHud(
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-              Text("VIMARŚA", fontSize = 8.sp, fontFamily = IbmPlexMonoFamily, color = if (isBoosted) VermilionHot else MutedAsh, fontWeight = FontWeight.Bold)
+              Text("MULT", fontSize = 8.sp, fontFamily = IbmPlexMonoFamily, color = if (isBoosted) VermilionHot else MutedAsh, fontWeight = FontWeight.Bold)
               Text(multText, fontSize = 13.sp, fontFamily = IbmPlexMonoFamily, color = if (isBoosted) GildedBrass else WarmParchment, fontWeight = FontWeight.ExtraBold)
             }
           }
@@ -384,7 +384,7 @@ fun SpandaVimarsaLedgerHud(
               border = BorderStroke(1.dp, VermilionHot),
             ) {
               Text(
-                text = "KUMBHAKA +${turn.overpressureMultTenths / 10}.0×",
+                text = "BANK +${turn.overpressureMultTenths / 10}.0×",
                 fontSize = 8.sp,
                 fontFamily = IbmPlexMonoFamily,
                 fontWeight = FontWeight.Bold,
@@ -403,7 +403,7 @@ fun SpandaVimarsaLedgerHud(
             )
           } else {
             Text(
-              text = "PRAKĀŚA LEDGER",
+              text = "COMBAT SCORE",
               fontSize = 9.sp,
               fontFamily = IbmPlexMonoFamily,
               color = MutedAsh,
@@ -657,7 +657,7 @@ fun TantricReliquaryStrip(
           color = GildedBrass,
         )
         Text(
-          text = if (hasPoints) "+${growth.unspentPassivePoints} PT!" else "${growth.unlockedPassiveIds.size}/12 Upāya",
+          text = if (hasPoints) "+${growth.unspentPassivePoints} PT!" else "${growth.unlockedPassiveIds.size}/12 Skills",
           fontSize = 9.sp,
           fontFamily = IbmPlexMonoFamily,
           fontWeight = FontWeight.ExtraBold,
@@ -669,7 +669,7 @@ fun TantricReliquaryStrip(
     // Bound Shaiva Tantric Ritual Artifacts (accumulated encounter-by-encounter!)
     if (growth.tantricArtifactIds.isEmpty()) {
       Text(
-        text = "No Tantric Items bound yet — earn via encounters",
+        text = "No artifacts collected yet — earn them in encounters",
         fontSize = 9.sp,
         fontStyle = FontStyle.Italic,
         color = MutedAsh,
@@ -723,7 +723,7 @@ fun UpayaCircuitDialog(
     title = {
       Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
-          text = "Trika Upāya Circuit • Lv.${growth.level} ${growth.stageTitle()}",
+          text = "Skill Tree • Lv.${growth.level} ${growth.stageTitle()}",
           style = MaterialTheme.typography.titleLarge,
           color = GildedBrass,
         )
@@ -754,7 +754,7 @@ fun UpayaCircuitDialog(
               verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
               Text(
-                text = "${branch.displayName} (${branch.sanskritName})",
+                text = "${branch.displayName} • ${branch.sanskritName}",
                 style = MaterialTheme.typography.titleMedium,
                 color = GildedBrass,
               )
@@ -851,6 +851,23 @@ fun UpayaCircuitDialog(
 // 7. INLINE VICTORY SPOILS, CHARACTER GROWTH & SINGLE-TAP NEXT ROOM OVERLAY
 // ─────────────────────────────────────────────────────────────────────────────
 
+private enum class GrowthGainType {
+  PASSIVE,
+  SUPPORT,
+  ARTIFACT,
+}
+
+private data class GrowthGainChoice(
+  val type: GrowthGainType,
+  val id: String,
+)
+
+private data class GrowthGainReceipt(
+  val type: GrowthGainType,
+  val name: String,
+  val summary: String,
+)
+
 @Composable
 fun InlineSpoilsAndGrowthOverlay(
   run: RunState,
@@ -872,6 +889,20 @@ fun InlineSpoilsAndGrowthOverlay(
   val growth = run.growth
   val readyToAdvance = reward.allChoicesResolved
   var supportToReplace by remember(run.pendingReward) { mutableStateOf<String?>(null) }
+  var selectedGrowthGain by remember(run.currentNodeId) { mutableStateOf<GrowthGainChoice?>(null) }
+  val growthGainReceipt = selectedGrowthGain?.let { choice ->
+    when (choice.type) {
+      GrowthGainType.PASSIVE -> ProgressionCatalog.passiveByIdOrNull(choice.id)
+        ?.takeIf { growth.hasPassive(it.id) }
+        ?.let { GrowthGainReceipt(choice.type, it.name, it.summary) }
+      GrowthGainType.SUPPORT -> ProgressionCatalog.supportByIdOrNull(choice.id)
+        ?.takeIf { growth.hasSupport(it.id) }
+        ?.let { GrowthGainReceipt(choice.type, it.name, it.summary) }
+      GrowthGainType.ARTIFACT -> ProgressionCatalog.artifactByIdOrNull(choice.id)
+        ?.takeIf { growth.hasArtifact(it.id) }
+        ?.let { GrowthGainReceipt(choice.type, it.name, it.summary) }
+    }
+  }
 
   // Preview next reachable nodes from current node (for 1-tap descent right out of victory!)
   val currentNode = remember(run.actMap, run.currentNodeId) {
@@ -923,7 +954,7 @@ fun InlineSpoilsAndGrowthOverlay(
         ) {
           Column(modifier = Modifier.weight(1f)) {
             Text(
-              text = if (reward.leveledUp) "SĀDHANA ASCENSION • LV.${growth.level}!" else "CHAMBER CONQUERED",
+              text = if (reward.leveledUp) "LEVEL UP • LV.${growth.level}!" else "CHAMBER CONQUERED",
               style = MaterialTheme.typography.titleLarge,
               color = if (reward.leveledUp) VermilionHot else GildedBrass,
             )
@@ -934,7 +965,7 @@ fun InlineSpoilsAndGrowthOverlay(
             )
             if (reward.unlockedNewSocket) {
               Text(
-                text = "★ NEW DHĀRAṆĀ SKILL SOCKET UNLOCKED (${growth.maxSockets} LINKS)!",
+                text = "★ NEW SKILL SUPPORT LINK UNLOCKED (${growth.maxSockets})!",
                 fontSize = 10.sp,
                 fontFamily = IbmPlexMonoFamily,
                 fontWeight = FontWeight.ExtraBold,
@@ -958,6 +989,46 @@ fun InlineSpoilsAndGrowthOverlay(
           }
         }
 
+        growthGainReceipt?.let { receipt ->
+          Surface(
+            color = VerdantHeal.copy(alpha = 0.12f),
+            shape = RoundedCornerShape(10.dp),
+            border = BorderStroke(1.dp, VerdantHeal.copy(alpha = 0.8f)),
+            modifier = Modifier
+              .fillMaxWidth()
+              .testTag("growth_gain_confirmation"),
+          ) {
+            Column(
+              modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+              verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+              Text(
+                text = "NOW ACTIVE IN YOUR BUILD",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = VerdantHeal,
+              )
+              Text(
+                text = "${receipt.type.name.lowercase().replaceFirstChar(Char::uppercase)}: ${receipt.name}",
+                style = MaterialTheme.typography.titleSmall,
+                color = WarmParchment,
+              )
+              Text(
+                text = receipt.summary,
+                style = MaterialTheme.typography.bodySmall,
+                color = WarmParchment,
+              )
+              Text(
+                text = "Level ${growth.level} • ${growth.unlockedPassiveIds.size}/12 skills • " +
+                  "${growth.socketedSupportIds.size}/${growth.maxSockets} links • " +
+                  "${growth.tantricArtifactIds.size} artifacts",
+                style = MaterialTheme.typography.labelSmall,
+                color = GildedBrass,
+              )
+            }
+          }
+        }
+
         LazyColumn(
           modifier = Modifier.weight(1f),
           verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -975,7 +1046,7 @@ fun InlineSpoilsAndGrowthOverlay(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
               ) {
                 Text(
-                  text = "ETCH UPĀYA PASSIVE (${growth.unspentPassivePoints} PT AVAILABLE)",
+                  text = "CHOOSE SKILL TREE NODE (${growth.unspentPassivePoints} PT AVAILABLE)",
                   fontSize = 11.sp,
                   fontFamily = IbmPlexMonoFamily,
                   fontWeight = FontWeight.ExtraBold,
@@ -983,7 +1054,10 @@ fun InlineSpoilsAndGrowthOverlay(
                 )
                 quickPassives.forEach { node ->
                   Surface(
-                    onClick = { onUnlockPassive(node.id) },
+                    onClick = {
+                      selectedGrowthGain = GrowthGainChoice(GrowthGainType.PASSIVE, node.id)
+                      onUnlockPassive(node.id)
+                    },
                     color = CharredBasalt,
                     shape = if (node.isKeystone) AttackCardShape else RoundedCornerShape(8.dp),
                     border = BorderStroke(1.dp, if (node.isKeystone) VermilionHot else KilnBrass),
@@ -1035,7 +1109,7 @@ fun InlineSpoilsAndGrowthOverlay(
                   verticalAlignment = Alignment.CenterVertically,
                 ) {
                   Text(
-                    text = "SOCKET DHĀRAṆĀ SUPPORT (${growth.socketedSupportIds.size}/${growth.maxSockets} LINKS)",
+                    text = "LINK SUPPORT (${growth.socketedSupportIds.size}/${growth.maxSockets})",
                     fontSize = 10.sp,
                     fontFamily = IbmPlexMonoFamily,
                     fontWeight = FontWeight.Bold,
@@ -1054,7 +1128,10 @@ fun InlineSpoilsAndGrowthOverlay(
                   Surface(
                     onClick = {
                       if (growth.socketedSupportIds.size >= growth.maxSockets) supportToReplace = sup.id
-                      else onSocketSupport(sup.id, -1)
+                      else {
+                        selectedGrowthGain = GrowthGainChoice(GrowthGainType.SUPPORT, sup.id)
+                        onSocketSupport(sup.id, -1)
+                      }
                     },
                     color = SlateStone,
                     shape = SkillCardShape,
@@ -1098,7 +1175,7 @@ fun InlineSpoilsAndGrowthOverlay(
                   verticalAlignment = Alignment.CenterVertically,
                 ) {
                   Text(
-                    text = "BIND SACRED TANTRIC ARTIFACT",
+                    text = "COLLECT ARTIFACT",
                     fontSize = 10.sp,
                     fontFamily = IbmPlexMonoFamily,
                     fontWeight = FontWeight.Bold,
@@ -1115,7 +1192,10 @@ fun InlineSpoilsAndGrowthOverlay(
                 reward.artifactChoices.forEach { artId ->
                   val art = ProgressionCatalog.artifactByIdOrNull(artId) ?: return@forEach
                   Surface(
-                    onClick = { onBindArtifact(art.id) },
+                    onClick = {
+                      selectedGrowthGain = GrowthGainChoice(GrowthGainType.ARTIFACT, art.id)
+                      onBindArtifact(art.id)
+                    },
                     color = CopperPlateTint,
                     shape = GuardCardShape,
                     border = BorderStroke(1.dp, KilnBrass),
@@ -1317,6 +1397,7 @@ fun InlineSpoilsAndGrowthOverlay(
       supportId = supportId,
       growth = growth,
       onChooseSlot = { slot ->
+        selectedGrowthGain = GrowthGainChoice(GrowthGainType.SUPPORT, supportId)
         onSocketSupport(supportId, slot)
         supportToReplace = null
       },
@@ -1393,7 +1474,7 @@ fun MindIllusionBar(
             )
             Text(
               text = if (mind.shattered) {
-                "✦ PRATYABHIJÑĀ • ${illusion.veilTitle.uppercase()} CONQUERED"
+                "✦ ILLUSION SHATTERED • ${illusion.veilTitle.uppercase()}"
               } else {
                 "${illusion.veilTitle.uppercase()} (${illusion.emotionName})"
               },
@@ -1489,8 +1570,8 @@ fun MindIllusionBar(
         Text(
           text = when {
             mind.witnessUsedThisTurn -> "WITNESSED ✓"
-            mind.attachment > 0 -> "SĀKṢĪ • LET GO"
-            else -> "SĀKṢĪ • STILL"
+            mind.attachment > 0 -> "WITNESS • RELEASE"
+            else -> "WITNESS • READY"
           },
           fontSize = 9.sp,
           fontFamily = IbmPlexMonoFamily,
@@ -1795,7 +1876,7 @@ fun CombatSystemPillRibbon(
             contentAlignment = Alignment.Center,
           ) {
             Text(
-              text = if (mind.witnessUsedThisTurn) "✓" else "SĀKṢĪ",
+              text = if (mind.witnessUsedThisTurn) "✓" else "WITNESS",
               fontSize = 8.sp,
               lineHeight = 9.sp,
               fontFamily = IbmPlexMonoFamily,
@@ -1915,7 +1996,7 @@ fun CombatSystemPillRibbon(
           maxLines = 1,
         )
         Text(
-          text = "Upāya • ${growth.tantricArtifactIds.size}✦",
+          text = "Skills • ${growth.tantricArtifactIds.size}✦",
           fontSize = 7.sp,
           lineHeight = 8.sp,
           fontFamily = IbmPlexMonoFamily,
@@ -1981,7 +2062,7 @@ fun SupportReplacementDialog(
     containerColor = CharredBasalt,
     titleContentColor = GildedBrass,
     textContentColor = WarmParchment,
-    title = { Text("Replace a Dhāraṇā Support?") },
+    title = { Text("Replace a support?") },
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("All ${growth.maxSockets} sockets are occupied. Choose exactly which engraving to replace with ${incoming.name}.")

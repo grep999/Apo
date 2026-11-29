@@ -32,6 +32,7 @@ fun EmberfallRoot(viewModel: EmberfallViewModel) {
   val activeRunSummary by viewModel.activeRunSummary.collectAsStateWithLifecycle()
   val runHistory by viewModel.runHistory.collectAsStateWithLifecycle()
   val settings by viewModel.settings.collectAsStateWithLifecycle()
+  val startingEndlessRun by viewModel.startingEndlessRun.collectAsStateWithLifecycle()
   val runState by viewModel.runState.collectAsStateWithLifecycle()
   val selectedGroup by viewModel.selectedGroup.collectAsStateWithLifecycle()
   val selectedSwapCoord by viewModel.selectedSwapCoord.collectAsStateWithLifecycle()
@@ -98,6 +99,8 @@ fun EmberfallRoot(viewModel: EmberfallViewModel) {
             onContinueRun = { viewModel.continueSavedRun() },
             onOpenCompendium = { viewModel.navigateTo(AppDestination.Compendium) },
             onOpenSettings = { viewModel.navigateTo(AppDestination.Settings) },
+            endlessModeUnlocked = settings.endlessModeUnlocked,
+            onNewEndlessRun = { viewModel.beginEndlessClassSelection() },
           )
         }
 
@@ -108,6 +111,7 @@ fun EmberfallRoot(viewModel: EmberfallViewModel) {
             onStartRun = { hero, seed, unlitCovenant, dreadLevel ->
               viewModel.startNewRun(hero, seed, unlitCovenant, dreadLevel)
             },
+            endlessMode = startingEndlessRun,
           )
         }
 
@@ -157,6 +161,7 @@ fun EmberfallRoot(viewModel: EmberfallViewModel) {
               onSkipRewardRelic = { viewModel.skipRewardRelic() },
               onAdvanceInlineToNode = { viewModel.advanceInlineToNode(it) },
               onOpenFullMapFromSpoils = { viewModel.openFullMapFromInlineSpoils() },
+              onDismissFirstCombatGuide = { viewModel.dismissFirstCombatGuide() },
               boardJuiceFx = boardJuiceFx,
               invalidSwapFx = invalidSwapFx,
               cardCastFx = cardCastFx,
@@ -227,6 +232,7 @@ fun EmberfallRoot(viewModel: EmberfallViewModel) {
             RunSummaryScreen(
               run = run,
               onReturnToTitle = { viewModel.finishSummaryToTitle() },
+              onContinueIntoEndless = { viewModel.continueRunIntoEndless() },
             )
           }
         }

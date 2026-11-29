@@ -75,7 +75,7 @@ object GameCatalog {
     ),
     CardDef(
       id = "monk_cinder_sutra",
-      name = "Cinder Sutra",
+      name = "Cinder Chronicle",
       heroClass = HeroClass.ASHEN_MONK,
       frameHue = Hue.EMBER,
       coloredCost = mapOf(Hue.EMBER to 1, Hue.MOSS to 1),
@@ -139,7 +139,7 @@ object GameCatalog {
     ),
     CardDef(
       id = "monk_sutra_stillness",
-      name = "Sutra of Stillness",
+      name = "Stillness Vow",
       heroClass = HeroClass.ASHEN_MONK,
       frameHue = Hue.MOSS,
       coloredCost = mapOf(Hue.MOSS to 1),
@@ -245,7 +245,7 @@ object GameCatalog {
     ),
     CardDef(
       id = "monk_brazier_mantra",
-      name = "Brazier Mantra",
+      name = "Brazier Chant",
       heroClass = HeroClass.ASHEN_MONK,
       frameHue = Hue.EMBER,
       coloredCost = emptyMap(),
@@ -1019,7 +1019,7 @@ object GameCatalog {
 
   /**
    * Authoritative v1.0 starter-deck definitions for all three canonical classes:
-   * - Ashen Monk (10 cards, Ember/Moss frames): 3x Ember Palm, 3x Moss Stance, 2x Bead Strike, 1x Quiet Root, 1x Cinder Sutra
+   * - Ashen Monk (10 cards, Ember/Moss frames): 3x Ember Palm, 3x Moss Stance, 2x Bead Strike, 1x Quiet Root, 1x Cinder Chronicle
    * - Quarry Witch (10 cards, Tide/Violet frames): 3x Tide Vein, 3x Violet Shroud, 2x Slate Bolt, 1x Well's Echo, 1x Quarry Purge
    * - The Unlit (12 cards, Gold frames — ADR-014): 4x Gold Strike, 4x Ash Ward, 2x Pop Shot, 1x Sift, 1x Hollow Crown
    */

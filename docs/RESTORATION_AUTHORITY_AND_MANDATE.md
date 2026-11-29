@@ -34,3 +34,13 @@
 1. **Architecture:** Confirm whether the original Java 8 lightweight Android architecture remains binding or whether the current Kotlin + Compose shell (with pure-JVM `com.example.engine`) is an approved migration.
 2. **Missing Source Pack:** Provide/import accepted `docs/AAA/emberfall/SCOPE.md`, `docs/adr/ADR-001.md`…`ADR-023.md`, detailed Design Bible volumes (beyond the v0.2 outline), and approved Monk/Witch starter & full content catalogs.
 3. **Live Git Repository Access:** Provide a live `.git` checkout/remote if branch creation, commit SHAs, and remote pushes are required (the current AI Studio workspace has no `.git` directory).
+
+## Historical gameplay approval — 29 November 2026 (superseded)
+
+The owner approved completing the current Android direct-pop update. For the playable Android app, a single board tap resolves a legal connected group of at least two tiles; the primary board interaction no longer requires swapping tiles or a second confirmation. The UI presents legal groups and previews while the engine remains authoritative.
+
+This approval is a scoped exception to the earlier Match-3 interaction baseline, not permission to discard unrelated rules. Preserve the canonical classes and hues, Prism's single-hue wheel resolution, Ash's zero-Ink and chip behavior, bounded Stone chains, Spectrum sequencing, board generation safeguards, and existing combat/card rules. Colored-group Ink follows the source formula (`min(n, 8) + floor(max(n - 8, 0) / 2)`) before the Spectrum multiplier; chip damage remains `n - 1` after Enemy Block. Legacy swap engine commands may remain for compatibility, but are not the primary Android board input.
+
+## Current user direction (supersedes the approval above)
+
+The latest user direction restores standard Match-3 gameplay: swapping tiles to create horizontal or vertical runs of at least three clears those tiles and resolves cascades. Remove Sanskrit and transliterated Sanskrit from player-visible text. The Unlit portrait must be visibly distinct from the Quarry Witch. The historical direct-pop approval above no longer governs the playable Android implementation.

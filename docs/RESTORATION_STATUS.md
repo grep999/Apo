@@ -107,3 +107,27 @@ The following changes were applied to the supplied `emberfall-8` snapshot after 
 - Android 16 large-screen behavior: **not device-verified**; portrait orientation and responsive layout remain a release validation item.
 
 **Current verdict: NOT RELEASE READY.** The source improvements are packaged, but the mandatory build, test, lint, signing, and device-verification gates remain open.
+
+## Historical direct-pop update — 29 November 2026 (superseded)
+
+- The owner approved the Android direct-pop interaction; the controlling authority and its preserved source mirror now record the scoped exception. Board taps resolve legal groups directly, with previews and no swap/confirm step.
+- Restored ADR-004 wheel-priority Prism selection, ADR-005 out-of-order Spectrum reset, ADR-006 adjacent Ash clearing/chip accounting, ADR-007 bounded Stone chains, and safe opening-board generation. The direct-pop opening test now requires a legal group rather than a legal swap.
+- Gradle 9.3.1 `:app:compileDebugKotlin` and `:app:assembleDebug` succeeded. APK: `app/build/outputs/apk/debug/app-debug.apk` (SHA-256 `fdd1e22039454e9340f83ac2cf8aed5b15f3a689e453d58cc9264df2f893a047`).
+- Engine unit tests pass. The full 89-test suite has one Robolectric failure at `ExampleRobolectricTest.kt:1412` (inline spoils overlay); this failure was also present on the clean baseline.
+- `:app:lintDebug` remains blocked by three backup-rule errors for `emberfall_lyria_soundtrack/` in `backup_rules.xml` and `data_extraction_rules.xml` (76 warnings also reported).
+- `adb devices -l` currently reports no attached phone, so installation and on-device launch are still unverified.
+
+**Current verdict: debug APK built; device install and release gates remain open.**
+
+## Current user direction
+
+The latest user direction supersedes the historical direct-pop approval above. Match-3 swapping and 3+ line clears are required again; Sanskrit/transliterated Sanskrit must be absent from player-visible text; The Unlit portrait must be visibly distinct from the Quarry Witch. The earlier APK predates these changes and must not be installed as the corrected build.
+
+### Current implementation and verification
+
+- Restored swap-to-match gameplay: valid horizontal/vertical runs of 3+ clear and cascade; invalid swaps are rejected. The Match-3 engine suite passed (56 tests), and the drag-swap and one-tap quick-swap Robolectric tests passed.
+- Replaced Sanskrit/transliterated Sanskrit in player-facing progression, card, event, and scoring labels with English. The Unlit now has original faceless armor-and-crown artwork, distinct from the Witch's portrait.
+- `:app:assembleDebug` succeeded. Corrected APK: `app/build/outputs/apk/debug/app-debug.apk` (SHA-256 `6f13dd0e7c44c80d922fce7a4ec1d96ff1674842e673575958b7dd3ac83b90dd`).
+- Installed and launched on the attached Android phone; the app activity remained in the foreground.
+
+**Current verdict: corrected debug APK installed and launched; release verification remains open.**

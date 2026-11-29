@@ -580,3 +580,13 @@ No other product redesign decision is needed to begin restoration.
 ---
 
 **Final directive:** Stop extending the current approximation. Preserve the useful engineering foundation, restore the original mechanics and identities, and move through the gates above. One coherent game. One design authority. No silent substitutions.
+
+## Historical gameplay approval — 29 November 2026 (superseded)
+
+The owner approved completing the current Android direct-pop update. For the playable Android app, a single board tap resolves a legal connected group of at least two tiles; the primary board interaction no longer requires swapping tiles or a second confirmation. The UI presents legal groups and previews while the engine remains authoritative.
+
+This approval is a scoped exception to the earlier Match-3 interaction baseline, not permission to discard unrelated rules. Preserve the canonical classes and hues, Prism's single-hue wheel resolution, Ash's zero-Ink and chip behavior, bounded Stone chains, Spectrum sequencing, board generation safeguards, and existing combat/card rules. Colored-group Ink follows the source formula (`min(n, 8) + floor(max(n - 8, 0) / 2)`) before the Spectrum multiplier; chip damage remains `n - 1` after Enemy Block. Legacy swap engine commands may remain for compatibility, but are not the primary Android board input.
+
+## Current user direction (supersedes the approval above)
+
+The latest user direction restores standard Match-3 gameplay: swapping tiles to create horizontal or vertical runs of at least three clears those tiles and resolves cascades. Remove Sanskrit and transliterated Sanskrit from player-visible text. The Unlit portrait must be visibly distinct from the Quarry Witch. The historical direct-pop approval above no longer governs the playable Android implementation.

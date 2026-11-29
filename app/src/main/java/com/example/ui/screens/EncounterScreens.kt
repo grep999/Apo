@@ -125,7 +125,7 @@ fun RewardsScreen(
       }
 
       if (!reward.supportPicked && reward.supportChoices.isNotEmpty()) {
-        item { Text("Dhāraṇā Support Engraving", style = MaterialTheme.typography.titleLarge, color = GildedBrass) }
+        item { Text("Skill Support", style = MaterialTheme.typography.titleLarge, color = GildedBrass) }
         items(reward.supportChoices, key = { it }) { supportId ->
           val support = ProgressionCatalog.supportByIdOrNull(supportId)
           if (support != null) {
@@ -155,7 +155,7 @@ fun RewardsScreen(
       }
 
       if (!reward.artifactPicked && reward.artifactChoices.isNotEmpty()) {
-        item { Text("Tantric Artifact", style = MaterialTheme.typography.titleLarge, color = HueViolet) }
+        item { Text("Artifact", style = MaterialTheme.typography.titleLarge, color = HueViolet) }
         items(reward.artifactChoices, key = { it }) { artifactId ->
           val artifact = ProgressionCatalog.artifactByIdOrNull(artifactId)
           if (artifact != null) {
@@ -260,7 +260,7 @@ fun RewardsScreen(
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
-                  text = if (relicResolved) {
+                  text = if (reward.relicPicked) {
                     "Skip Card (+${GameEngine.SKIP_CARD_CINDER_BONUS} Cinders) & Map"
                   } else {
                     "Skip Card (+${GameEngine.SKIP_CARD_CINDER_BONUS} Cinders)"

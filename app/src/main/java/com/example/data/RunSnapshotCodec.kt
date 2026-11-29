@@ -5,7 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Versioned lossless deterministic JSON codec for RunState snapshots (v2 -> v3 migration included).
+ * Versioned lossless deterministic JSON codec for RunState snapshots (v2 -> v4 migrations included).
  * Explicitly rejects corrupt/unknown TileKind strings rather than silently defaulting.
  */
 object RunSnapshotCodec {
@@ -41,6 +41,8 @@ object RunSnapshotCodec {
     root.put("dreadEndingAchieved", run.dreadEndingAchieved)
     root.put("gameOverReason", run.gameOverReason?.name ?: JSONObject.NULL)
     root.put("runWon", run.runWon)
+    root.put("endlessMode", run.endlessMode)
+    root.put("endlessDepth", run.endlessDepth)
 
     root.put("masterDeck", encodeCards(run.masterDeck))
     root.put("relics", JSONArray(run.relics))
@@ -64,10 +66,14 @@ object RunSnapshotCodec {
       "Unsupported snapshot schemaVersion=$rawSchemaVersion (supported 2..${RunState.CURRENT_SCHEMA_VERSION})"
     }
 
-    val root = if (rawSchemaVersion < RunState.CURRENT_SCHEMA_VERSION) {
-      migrateV2ToV3(rawRoot)
-    } else {
-      rawRoot
+    var root = rawRoot
+    var schemaVersion = rawSchemaVersion
+    if (schemaVersion == 2) {
+      root = migrateV2ToV3(root)
+      schemaVersion = 3
+    }
+    if (schemaVersion == 3) {
+      root = migrateV3ToV4(root)
     }
 
     val rngObj = root.getJSONObject("rng")
@@ -112,6 +118,8 @@ object RunSnapshotCodec {
       dreadEndingAchieved = root.optBoolean("dreadEndingAchieved", false),
       gameOverReason = if (root.isNull("gameOverReason")) null else GameOverReason.valueOf(root.getString("gameOverReason")),
       runWon = root.getBoolean("runWon"),
+      endlessMode = root.optBoolean("endlessMode", false),
+      endlessDepth = root.optInt("endlessDepth", 0),
       stats = decodeStats(root.getJSONObject("stats")),
       growth = root.optJSONObject("growth")?.let { decodeGrowth(it) } ?: CharacterGrowthState(),
       commandLog = decodeStringList(root.getJSONArray("commandLog")),
@@ -128,6 +136,10 @@ object RunSnapshotCodec {
       "Unsupported snapshot contentVersion=${run.contentVersion} (supported 2..${RunState.CURRENT_CONTENT_VERSION})"
     }
     require(run.currentAct in 1..3) { "Invalid currentAct=${run.currentAct}" }
+    require(run.endlessDepth >= 0) { "Invalid endlessDepth=${run.endlessDepth}" }
+    require(run.endlessMode || run.endlessDepth == 0) {
+      "Non-endless run cannot have endlessDepth=${run.endlessDepth}"
+    }
     require(run.maxHp > 0 && run.hp in 0..run.maxHp) { "Invalid HP bounds: ${run.hp}/${run.maxHp}" }
     require(run.maxFlasks > 0 && run.flasks in 0..run.maxFlasks) { "Invalid Flask bounds: ${run.flasks}/${run.maxFlasks}" }
     require(run.cinders >= 0) { "Negative cinders=${run.cinders}" }
@@ -223,7 +235,7 @@ object RunSnapshotCodec {
 
   private fun migrateV2ToV3(v2: JSONObject): JSONObject {
     val migrated = JSONObject(v2.toString())
-    migrated.put("schemaVersion", RunState.CURRENT_SCHEMA_VERSION)
+    migrated.put("schemaVersion", 3)
     val hasShop = !migrated.isNull("shopStock")
     val hasReward = !migrated.isNull("pendingReward")
     val hasCombat = !migrated.isNull("combat")
@@ -266,6 +278,12 @@ object RunSnapshotCodec {
       combatObj.put("vigilSpentThisTurn", false)
     }
     return migrated
+  }
+
+  private fun migrateV3ToV4(v3: JSONObject): JSONObject = JSONObject(v3.toString()).apply {
+    put("schemaVersion", RunState.CURRENT_SCHEMA_VERSION)
+    put("endlessMode", false)
+    put("endlessDepth", 0)
   }
 
   private fun lastCommandInJson(root: JSONObject): String? {

@@ -70,6 +70,7 @@ object GameEngine {
     previousRunDeckIds: List<String> = emptyList(),
     unlitCovenantActive: Boolean = false,
     dreadLevel: Int = 0,
+    endlessMode: Boolean = false,
   ): RunState {
     val seed = SeededRng.fromSeedString(seedText)
     val initialStreams = RngStreams.fromRunSeed(seed)
@@ -103,6 +104,7 @@ object GameEngine {
       shadeDeckSnapshot = previousRunDeckIds,
       unlitCovenantActive = effectiveCovenant,
       dreadLevel = dreadLevel.coerceIn(0, 3),
+      endlessMode = endlessMode,
     )
   }
 
@@ -120,11 +122,19 @@ object GameEngine {
    * Central transactional FSM guard rejecting any out-of-order command before mutation.
    */
   fun validateTransition(run: RunState, command: GameCommand): CommandRejectionReason? {
+    if (command == GameCommand.ContinueIntoEndless &&
+      run.runWon &&
+      run.currentAct == 3 &&
+      !run.endlessMode
+    ) {
+      return null
+    }
     if (run.gameOverReason != null || run.runWon) {
       return CommandRejectionReason.RUN_TERMINATED
     }
 
     return when (command) {
+      GameCommand.ContinueIntoEndless -> CommandRejectionReason.WRONG_PHASE
       is GameCommand.ChooseNode -> {
         if (run.combat != null || run.pendingReward != null || run.shopStock != null || run.inNonCombatNode || run.activeEvent != null) {
           CommandRejectionReason.WRONG_PHASE
@@ -393,6 +403,7 @@ object GameEngine {
       is GameCommand.BindArtifact -> handleBindArtifact(run, command.artifactId)
       GameCommand.SkipArtifactChoice -> handleSkipArtifactChoice(run)
       GameCommand.FinishRewards -> handleFinishRewards(run)
+      GameCommand.ContinueIntoEndless -> handleContinueIntoEndless(run)
       GameCommand.CampfireRest -> handleCampfireRest(run)
       is GameCommand.CampfireUpgradeCard -> handleCampfireUpgradeCard(run, command.cardUid)
       GameCommand.CampfireGamble -> handleCampfireGamble(run)
@@ -430,8 +441,16 @@ object GameEngine {
     commands: List<GameCommand>,
     unlitCovenantActive: Boolean = false,
     dreadLevel: Int = 0,
+    endlessMode: Boolean = false,
   ): RunState {
-    var current = startNewRun(heroClass, seedText, previousRunDeckIds, unlitCovenantActive, dreadLevel)
+    var current = startNewRun(
+      heroClass,
+      seedText,
+      previousRunDeckIds,
+      unlitCovenantActive,
+      dreadLevel,
+      endlessMode,
+    )
     for (cmd in commands) {
       val result = execute(current, cmd)
       current = result.run
@@ -553,6 +572,7 @@ object GameEngine {
       dreadLevel = run.dreadLevel,
       isShade = enemyDef.isShade,
       shadeDeckSize = run.shadeDeckSnapshot.size,
+      endlessDepth = run.endlessDepth,
     )
 
     val enemy = EnemyState(
@@ -611,8 +631,8 @@ object GameEngine {
     if ("remnant_violet_veil" in run.remnants) queue.enqueue(EventPriority.RELIC, "Remnant of the Choir: +3 starting Vigil.")
     if ("remnant_hollow_ward" in run.remnants) queue.enqueue(EventPriority.RELIC, "Remnant of the Lens: +1 extra opening Prism.")
     if ("relic_kiln_fired_bell" in run.relics) queue.enqueue(EventPriority.RELIC, "Kiln-Fired Bell: +4 Guard & +3 Vigil.")
-    if (run.growth.hasPassive("pass_iron_3")) queue.enqueue(EventPriority.RELIC, "Unmeṣa-Vigil: +2 starting Vigil.")
-    if (run.growth.hasArtifact("art_bhasma_casket")) queue.enqueue(EventPriority.RELIC, "Śmaśāna Bhasma Casket: +3 Guard & +1 Vigil.")
+    if (run.growth.hasPassive("pass_iron_3")) queue.enqueue(EventPriority.RELIC, "Unblinking Vigil: +2 starting Vigil.")
+    if (run.growth.hasArtifact("art_bhasma_casket")) queue.enqueue(EventPriority.RELIC, "Ashen Casket: +3 Guard & +1 Vigil.")
     if (initialSpark > 0) queue.enqueue(EventPriority.RELIC, "Remnant of the Ash: +$initialSpark starting Spark.")
 
     val encounterIllusion = MindIllusionState.forEncounter(run.runSeed, node.id)
@@ -935,8 +955,8 @@ object GameEngine {
       nextPlayer = nextPlayer.copy(
         overdriveCharge = (nextPlayer.overdriveCharge + 8).coerceAtMost(PlayerCombatState.MAX_OVERDRIVE),
       )
-      scoringSteps.add(ScoringStep("Nāda-Ḍamaru Beat", multAddTenths = 4))
-      queue.enqueue(EventPriority.RELIC, "Nāda-Ḍamaru beats: +0.4× Vimarśa MULT & +8 Skill charge!")
+      scoringSteps.add(ScoringStep("Rhythm Drum", multAddTenths = 4))
+      queue.enqueue(EventPriority.RELIC, "Rhythm Drum beats: +0.4× multiplier and +8 skill charge!")
     }
 
     while (activeWave != null && waveIndex <= 12) {
@@ -956,17 +976,17 @@ object GameEngine {
         cascadesCount++
         if (growth.hasPassive("pass_escape_1")) {
           currentMultTenths += 2
-          scoringSteps.add(ScoringStep("Spanda-Tremor", multAddTenths = 2))
+          scoringSteps.add(ScoringStep("Cascade Rhythm", multAddTenths = 2))
         }
       }
       if (spectrumAdvanced && growth.hasPassive("pass_escape_2")) {
         currentMultTenths += 3
-        scoringSteps.add(ScoringStep("Pañcakṛtya Spur", multAddTenths = 3))
+        scoringSteps.add(ScoringStep("Spectrum Surge", multAddTenths = 3))
       }
       if (spectrumAdvanced && growth.hasArtifact("art_sphatika_mala") && wave.primaryHue != null) {
         if (nextHp > 0) nextHp = (nextHp + 1).coerceAtMost(run.maxHp)
         nextResources = nextResources.addInk(wave.primaryHue, 1)
-        queue.enqueue(EventPriority.RELIC, "Sphaṭika Mālā: +1 HP & +1 ${wave.primaryHue.displayName} Ink.")
+        queue.enqueue(EventPriority.RELIC, "Crystal Beads: +1 HP and +1 ${wave.primaryHue.displayName} Ink.")
       }
 
       // Signature Skill (Prāṇa-Mudrā) charge gain on deliberate primary swap wave
@@ -981,7 +1001,7 @@ object GameEngine {
           val yantraCharge = growth.socketedSupportIds.size * 4
           overdriveGain += yantraCharge
           currentMultTenths += 5
-          scoringSteps.add(ScoringStep("Tāmra Śrī-Yantra", multAddTenths = 5))
+          scoringSteps.add(ScoringStep("Copper Sigil Plate", multAddTenths = 5))
         }
         if (growth.hasSupport("sup_hue_resonance") && wave.primaryHue == run.heroClass.primaryHue) {
           overdriveGain = (overdriveGain * 5) / 4
@@ -1033,7 +1053,7 @@ object GameEngine {
         if (growth.hasPassive("pass_iron_key")) {
           if (nextHp > 0) nextHp = (nextHp + 2).coerceAtMost(run.maxHp)
           currentMultTenths += 3
-          scoringSteps.add(ScoringStep("Śmaśāna-Bhasma", multAddTenths = 3))
+          scoringSteps.add(ScoringStep("Ashen Casket", multAddTenths = 3))
         }
         val (damagedEnemy, totalAshChip) = applyPlayerDamage(nextEnemy, rawAshChip, run.relics)
         nextEnemy = damagedEnemy
@@ -1056,20 +1076,20 @@ object GameEngine {
         // Earned Upāya Passives & Tantric Items add Spanda / Vimarśa MULT on primary swap waves (0 bonus at humble Level 1!)
         if (waveIndex == 1 && growth.hasPassive("pass_foundry_1")) {
           waveSpanda += 2
-          scoringSteps.add(ScoringStep("Prāṇa-Vāyu", heatDelta = 2))
+          scoringSteps.add(ScoringStep("Focused Breath", heatDelta = 2))
         }
         if (waveIndex == 1 && wave.coords.size >= 4 && growth.hasPassive("pass_foundry_2")) {
           waveSpanda += 3
-          scoringSteps.add(ScoringStep("Bhasma-Lepa", heatDelta = 3))
+          scoringSteps.add(ScoringStep("Ash Infusion", heatDelta = 3))
         }
         if (waveIndex == 1 && wave.coords.size >= 4 && growth.hasPassive("pass_iron_2")) {
           nextPlayer = nextPlayer.copy(guardBlock = nextPlayer.guardBlock + 2)
-          queue.enqueue(EventPriority.RELIC, "Khecarī-Mudrā: 4+ match sealed +2 Guard.")
+          queue.enqueue(EventPriority.RELIC, "Guarded Step: 4+ match grants +2 Guard.")
         }
         if (waveIndex == 1 && growth.hasArtifact("art_rudraksha_mala") && growth.unlockedPassiveIds.isNotEmpty()) {
           val rudraBonus = minOf(4, growth.unlockedPassiveIds.size)
           waveSpanda += rudraBonus
-          scoringSteps.add(ScoringStep("Rudrākṣa Mālā", heatDelta = rudraBonus))
+          scoringSteps.add(ScoringStep("Fivefold Bead", heatDelta = rudraBonus))
         }
         // Keystone: Prakāśa–Vimarśa (alternating Hues on consecutive moves!)
         if (waveIndex == 1 && wave.primaryHue != null && currentLastHue != null &&
@@ -1077,12 +1097,12 @@ object GameEngine {
         ) {
           waveSpanda += 4
           currentMultTenths += 5
-          scoringSteps.add(ScoringStep("Prakāśa–Vimarśa", heatDelta = 4, multAddTenths = 5))
-          queue.enqueue(EventPriority.RELIC, "Prakāśa–Vimarśa Mirror: +4 Spanda & +0.5× Vimarśa MULT!")
+          scoringSteps.add(ScoringStep("Light and Mirror", heatDelta = 4, multAddTenths = 5))
+          queue.enqueue(EventPriority.RELIC, "Light and Mirror: +4 power and +0.5× multiplier!")
         }
         if (waveIndex == 1 && pendingDetachedSpanda > 0) {
           waveSpanda += pendingDetachedSpanda
-          scoringSteps.add(ScoringStep("Vairāgya Clarity", heatDelta = pendingDetachedSpanda))
+          scoringSteps.add(ScoringStep("Clear Mind", heatDelta = pendingDetachedSpanda))
           pendingDetachedSpanda = 0
         }
         // Emotional Attachment (Rāga) & Mind-Illusion dynamics on primary wave
@@ -1110,7 +1130,7 @@ object GameEngine {
               if (rawAttachment >= MindIllusionState.ENTANGLED_THRESHOLD) {
                 queue.enqueue(
                   priority = EventPriority.STATUS,
-                  message = "MĀYĀ GRIP (${rawAttachment}/10): Clinging to ${nextMind.illusion.emotionName} amplifies incoming blows!",
+                  message = "ATTACHMENT SURGE (${rawAttachment}/10): ${nextMind.illusion.emotionName} increases incoming damage!",
                   isAlert = true,
                   kind = CombatEventKind.ILLUSION_SHIFT,
                 )
@@ -1136,10 +1156,10 @@ object GameEngine {
                 currentMultTenths += 10
                 totalLedgerOutput += dealtShatter
                 nextMind = nextMind.copy(veilLayers = 0, shattered = true, attachment = 0)
-                scoringSteps.add(ScoringStep("Pratyabhijñā!", heatDelta = shatterBase, multAddTenths = 10))
+                scoringSteps.add(ScoringStep("Illusion Shattered", heatDelta = shatterBase, multAddTenths = 10))
                 queue.enqueue(
                   priority = EventPriority.STATUS,
-                  message = "PRATYABHIJÑĀ! ${nextMind.illusion.veilTitle} SHATTERED — armor broken, $dealtShatter clarity dmg & +1.0× Vimarśa!",
+                  message = "ILLUSION SHATTERED! ${nextMind.illusion.veilTitle} — enemy Block broken, $dealtShatter Clarity damage, and +1.0× multiplier!",
                   isAlert = true,
                   kind = CombatEventKind.ILLUSION_SHATTERED,
                 )
@@ -1200,7 +1220,7 @@ object GameEngine {
           if (growth.hasPassive("pass_iron_key")) {
             if (nextHp > 0) nextHp = (nextHp + 2).coerceAtMost(run.maxHp)
             currentMultTenths += 3
-            scoringSteps.add(ScoringStep("Śmaśāna-Bhasma", multAddTenths = 3))
+            scoringSteps.add(ScoringStep("Ashen Casket", multAddTenths = 3))
           }
           val remnantBonus = if ("remnant_gilded_oath" in run.remnants) 1 else 0
           val casketBonus = if (growth.hasArtifact("art_bhasma_casket")) 2 else 0
@@ -1588,7 +1608,7 @@ object GameEngine {
             val multAdd = ashTargets.size * 4
             spandaHeat += heatAdd
             multTenths += multAdd
-            steps.add(ScoringStep("Bhasma-Sādhana", heatDelta = heatAdd, multAddTenths = multAdd))
+            steps.add(ScoringStep("Ash Eater", heatDelta = heatAdd, multAddTenths = multAdd))
           }
         }
 
@@ -1611,7 +1631,7 @@ object GameEngine {
             val heatAdd = stoneTargets.size * 5
             spandaHeat += heatAdd
             nextPlayer = nextPlayer.copy(guardBlock = nextPlayer.guardBlock + stoneTargets.size * 3)
-            steps.add(ScoringStep("Bhairava-Rava", heatDelta = heatAdd))
+            steps.add(ScoringStep("Resonant Echo", heatDelta = heatAdd))
           }
         }
 
@@ -1619,33 +1639,33 @@ object GameEngine {
           val multAdd = combat.turn.cascadesThisTurn * 5
           if (multAdd > 0) {
             multTenths += multAdd
-            steps.add(ScoringStep("Śakti-Cakra", multAddTenths = multAdd))
+            steps.add(ScoringStep("Cascade Chain", multAddTenths = multAdd))
           }
         }
 
         SupportEffect.HueResonance -> {
           multTenths += 6
-          steps.add(ScoringStep("So'ham-Breath", multAddTenths = 6))
+          steps.add(ScoringStep("Shared Breath", multAddTenths = 6))
         }
 
         SupportEffect.TemperedGuard -> {
           val guardGain = maxOf(3, (spandaHeat * 60) / 100)
           nextPlayer = nextPlayer.copy(guardBlock = nextPlayer.guardBlock + guardGain)
-          steps.add(ScoringStep("Yoni-Mudrā +${guardGain}G"))
+          steps.add(ScoringStep("Tempered Guard +${guardGain}G"))
         }
 
         SupportEffect.ForgePrism -> {
           val (prismBoard, rPrism) = BoardEngine.paintTiles(nextBoard, TileKind.Prism, 1, nextBoardRng)
           nextBoard = prismBoard
           nextBoardRng = rPrism
-          steps.add(ScoringStep("Bindu-Prism"))
+          steps.add(ScoringStep("Prism Mark"))
         }
 
         SupportEffect.BloodKilnDouble -> {
           if (nextHp > 4) {
             nextHp -= 4
             multTenths = (multTenths * 15) / 10
-            steps.add(ScoringStep("Rakta-Tarpaṇa", multFactorPercent = 150))
+            steps.add(ScoringStep("Blood Offering", multFactorPercent = 150))
           }
         }
 
@@ -1666,13 +1686,13 @@ object GameEngine {
       val (damaged2, dealt2) = applyPlayerDamage(nextEnemy, echoRaw, run.relics)
       nextEnemy = damaged2
       totalDealt += dealt2
-      steps.add(ScoringStep("Nāda-Echo", heatDelta = dealt2))
+      steps.add(ScoringStep("Echo Strike", heatDelta = dealt2))
     }
 
     val socketCountNote = if (growth.socketedSupportIds.isEmpty()) "Unlinked Lv.${growth.level}" else "${growth.socketedSupportIds.size}-Link Lv.${growth.level}"
     queue.enqueue(
       priority = EventPriority.BOARD_POP,
-      message = "${skillDef.name.uppercase()} ($socketCountNote): $spectrumScaled Spanda × ${multTenths / 10}.${multTenths % 10}× = $totalDealt dmg!",
+      message = "${skillDef.name.uppercase()} ($socketCountNote): $spectrumScaled Power × ${multTenths / 10}.${multTenths % 10}× = $totalDealt damage!",
       kind = CombatEventKind.OVERDRIVE,
       effectiveSpectrumHalfSteps = combat.spectrum.halfSteps,
     )
@@ -1809,7 +1829,7 @@ object GameEngine {
     // Keystone: Kumbhaka Void (banking unused moves into suspended breath adds +1.0× Vimarśa MULT per move!)
     val kumbhakaBonus = if (unspent > 0 && run.growth.hasPassive("pass_foundry_key")) unspent * 10 else 0
     if (unspent > 0) {
-      val kNote = if (kumbhakaBonus > 0) " & Kumbhaka Void +${unspent}.0× MULT!" else ""
+      val kNote = if (kumbhakaBonus > 0) " & Stored Momentum +${unspent}.0× MULT!" else ""
       queue.enqueue(EventPriority.SYSTEM, "Proceeded to CAST ($unspent banked tap(s) -> +$gained Vigil$kNote).")
     } else {
       queue.enqueue(EventPriority.SYSTEM, "Entered CAST phase.")
@@ -1861,18 +1881,18 @@ object GameEngine {
         overdriveCharge = (nextPlayer.overdriveCharge + 12).coerceAtMost(PlayerCombatState.MAX_OVERDRIVE),
       )
       nextMultTenths += 5
-      steps.add(ScoringStep("Sākṣī Release (-$dissolved Rāga)", multAddTenths = 5))
+      steps.add(ScoringStep("Witness (-$dissolved Attachment)", multAddTenths = 5))
       if (hasMala && nextHp > 0) {
         nextHp = (nextHp + 2).coerceAtMost(run.maxHp)
-        queue.enqueue(EventPriority.RELIC, "Sphaṭika Mālā: Witness breath restored +2 HP.")
+        queue.enqueue(EventPriority.RELIC, "Crystal Beads: Witness restored +2 HP.")
       }
       if (growth.hasPassive("pass_iron_key")) {
         nextDetachedSpanda += dissolved * 2
-        steps.add(ScoringStep("Śmaśāna-Bhasma", heatDelta = dissolved * 2))
+        steps.add(ScoringStep("Ashen Casket", heatDelta = dissolved * 2))
       }
       queue.enqueue(
         priority = EventPriority.STATUS,
-        message = "Sākṣī Witness dissolved $dissolved ${mind.illusion.emotionName} Attachment → +0.5× Vimarśa, +$guardGain Guard, +12% Charge!",
+        message = "Witness removed $dissolved ${mind.illusion.emotionName} Attachment: +0.5× multiplier, +$guardGain Guard, and +12% Charge!",
         kind = CombatEventKind.ILLUSION_SHIFT,
       )
     } else {
@@ -1883,10 +1903,10 @@ object GameEngine {
         overdriveCharge = (nextPlayer.overdriveCharge + 10).coerceAtMost(PlayerCombatState.MAX_OVERDRIVE),
       )
       nextMultTenths += 3
-      steps.add(ScoringStep("Śūnya Stillness", multAddTenths = 3))
+      steps.add(ScoringStep("Clear Mind", multAddTenths = 3))
       queue.enqueue(
         priority = EventPriority.STATUS,
-        message = "Sākṣī Stillness (0 Attachment): +1 Spark, +2 Guard & +0.3× Vimarśa!",
+        message = "Witness (0 Attachment): +1 Spark, +2 Guard, and +0.3× multiplier!",
         kind = CombatEventKind.ILLUSION_SHIFT,
       )
     }
@@ -1907,10 +1927,10 @@ object GameEngine {
         if (mirrorHeld) nextPlayer = nextPlayer.copy(guardBlock = nextPlayer.guardBlock + 4)
         nextMultTenths += 10
         totalOutput = dealtShatter
-        steps.add(ScoringStep("Pratyabhijñā!", heatDelta = shatterBase, multAddTenths = 10))
+        steps.add(ScoringStep("Illusion Shattered", heatDelta = shatterBase, multAddTenths = 10))
         queue.enqueue(
           priority = EventPriority.STATUS,
-          message = "PRATYABHIJÑĀ! ${mind.illusion.veilTitle} SHATTERED — armor broken, $dealtShatter clarity dmg & +1.0× Vimarśa!",
+          message = "ILLUSION SHATTERED! ${mind.illusion.veilTitle} — enemy Block broken, $dealtShatter Clarity damage, and +1.0× multiplier!",
           isAlert = true,
           kind = CombatEventKind.ILLUSION_SHATTERED,
         )
@@ -1924,7 +1944,7 @@ object GameEngine {
     }
 
     val breakdown = ScoringBreakdown(
-      sourceTitle = if (nextShattered && !mind.shattered) "Pratyabhijñā!" else "Sākṣī Witness",
+      sourceTitle = if (nextShattered && !mind.shattered) "Illusion Shattered" else "Witness",
       totalHeat = if (totalOutput > 0) totalOutput else nextDetachedSpanda,
       finalMultTenths = nextMultTenths,
       finalOutput = totalOutput,
@@ -2048,8 +2068,8 @@ object GameEngine {
     // Passive: Ajapa-Japa (playing 2+ cards of the same Hue in one turn adds +0.5× Vimarśa MULT!)
     if (nextSameHueStreak >= 2 && growth.hasPassive("pass_escape_3")) {
       currentMultTenths += 5
-      cardSteps.add(ScoringStep("Ajapa-Japa", multAddTenths = 5))
-      queue.enqueue(EventPriority.RELIC, "Ajapa-Japa Chant: +0.5× Vimarśa MULT!")
+      cardSteps.add(ScoringStep("Card Tempo", multAddTenths = 5))
+      queue.enqueue(EventPriority.RELIC, "Card Tempo: +0.5× multiplier!")
     }
 
     fun dealCardDamage(baseDamage: Int, isEchoCopy: Boolean) {
@@ -2057,13 +2077,13 @@ object GameEngine {
       val relicBonus = if (def.category == CardCategory.ATTACK && "relic_ember_whetstone" in run.relics) 3 else 0
       val uccaraBonus = if (def.category == CardCategory.ATTACK && growth.hasPassive("pass_foundry_3")) 3 else 0
       val vigilBonus = if (!isEchoCopy) burnedVigil * def.damagePerBurnedVigil else 0
-      if (uccaraBonus > 0 && !isEchoCopy) cardSteps.add(ScoringStep("Uccāra-Strike", heatDelta = uccaraBonus))
+      if (uccaraBonus > 0 && !isEchoCopy) cardSteps.add(ScoringStep("Rising Strike", heatDelta = uccaraBonus))
       val rawTotal = baseDamage + upgradeBonus + relicBonus + uccaraBonus + vigilBonus
       val spectrumScaled = (rawTotal * combat.spectrum.halfSteps) / 2
       var effectiveMult = currentMultTenths
       if (!isEchoCopy && remainingOverpressure > 0) {
         effectiveMult += remainingOverpressure
-        cardSteps.add(ScoringStep("Kumbhaka Void", multAddTenths = remainingOverpressure))
+        cardSteps.add(ScoringStep("Stored Momentum", multAddTenths = remainingOverpressure))
         remainingOverpressure = 0
       }
       val multScaled = if (effectiveMult > TurnState.BASE_MULT_TENTHS) {
@@ -2221,7 +2241,7 @@ object GameEngine {
     if (growth.hasArtifact("art_kashmiri_darpana") && combat.cardsPlayedThisTurn == 0) {
       val mirrorGuard = maxOf(4, lastCardDealt / 4)
       nextPlayer = nextPlayer.copy(guardBlock = nextPlayer.guardBlock + mirrorGuard)
-      queue.enqueue(EventPriority.RELIC, "Kāśmīrī Darpaṇa: Mirrored +$mirrorGuard Guard.")
+      queue.enqueue(EventPriority.RELIC, "Mirror of Clarity: +$mirrorGuard Guard.")
     }
 
     val cardBreakdown = if (lastCardDealt > 0) {
@@ -2514,7 +2534,7 @@ object GameEngine {
             guardPool -= blocked
             val unblocked = incoming - blocked
             nextHp = maxOf(0, nextHp - unblocked)
-            val gripNote = if (mayaGripActive && baseIncoming > 0) " [Māyā Grip +25%]" else ""
+            val gripNote = if (mayaGripActive && baseIncoming > 0) " [Attachment Surge +25%]" else ""
             queue.enqueue(
               priority = EventPriority.ENEMY,
               message = "$slotLabel: ${nextEnemy.name} strikes $incoming$gripNote ($blocked Guard, $unblocked HP)",
@@ -2866,7 +2886,7 @@ object GameEngine {
     val isShade = combat.enemy.isShade
     val isElite = combat.enemy.isElite && !isShade
 
-    if (isBoss && run.currentAct >= 3) {
+    if (isBoss && run.currentAct >= 3 && !run.endlessMode) {
       // Standard HP victory does NOT achieve the ADR-017 Dread ending
       return run.copy(
         combat = null,
@@ -3096,7 +3116,17 @@ object GameEngine {
   private fun handleFinishRewards(run: RunState): CommandResult {
     val node = run.actMap.nodes.firstOrNull { it.id == run.currentNodeId }
     val cleared = run.copy(pendingReward = null, combat = null)
-    val next = if (node?.type == MapNodeType.BOSS && cleared.currentAct < 3) {
+    val next = if (node?.type == MapNodeType.BOSS && cleared.endlessMode && cleared.currentAct >= 3) {
+      val nextDepth = cleared.endlessDepth + 1
+      val (nextMap, nextMapRng) = CampaignGenerator.generateEndlessMap(nextDepth, cleared.rng.map)
+      cleared.copy(
+        rng = cleared.rng.copy(map = nextMapRng),
+        endlessDepth = nextDepth,
+        actMap = nextMap,
+        currentNodeId = null,
+        hp = (cleared.hp + 15).coerceAtMost(cleared.maxHp),
+      )
+    } else if (node?.type == MapNodeType.BOSS && cleared.currentAct < 3) {
       val nextAct = cleared.currentAct + 1
       val (nextMap, nextMapRng) = CampaignGenerator.generateActMap(nextAct, cleared.rng.map)
       cleared.copy(
@@ -3110,6 +3140,31 @@ object GameEngine {
       cleared
     }
     return CommandResult(next, accepted = true)
+  }
+
+  private fun handleContinueIntoEndless(run: RunState): CommandResult {
+    if (!run.runWon || run.currentAct != 3 || run.endlessMode) {
+      return CommandResult(run, accepted = false, rejectionReason = CommandRejectionReason.WRONG_PHASE)
+    }
+    val firstDepth = 1
+    val (nextMap, nextMapRng) = CampaignGenerator.generateEndlessMap(firstDepth, run.rng.map)
+    return CommandResult(
+      run.copy(
+        rng = run.rng.copy(map = nextMapRng),
+        actMap = nextMap,
+        currentNodeId = null,
+        combat = null,
+        pendingReward = null,
+        shopStock = null,
+        activeEvent = null,
+        inNonCombatNode = false,
+        campfireUsed = false,
+        runWon = false,
+        endlessMode = true,
+        endlessDepth = firstDepth,
+      ),
+      accepted = true,
+    )
   }
 
   private fun handleCampfireRest(run: RunState): CommandResult {

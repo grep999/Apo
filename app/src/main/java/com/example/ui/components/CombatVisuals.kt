@@ -113,11 +113,11 @@ fun SpectrumWheelDial(
   }
   val specLabel = if (isFogActive) "?" else GameEngine.formatSpectrum(spectrum.halfSteps)
   val accessibilityText = if (isFogActive) {
-    "Pañcakṛtya Astrolabe obscured by Fog"
+    "Spectrum dial obscured by Fog"
   } else {
     val active = spectrum.currentHue?.let { "${it.displayName} (${ProgressionCatalog.panchakrityaName(it)})" } ?: "Neutral"
     val next = nextExpected?.let { "${it.displayName} (${ProgressionCatalog.panchakrityaName(it)})" } ?: "Any Hue"
-    "Spectrum $specLabel, active $active, next Pañcakṛtya hue $next"
+    "Spectrum $specLabel, active $active, next hue $next"
   }
 
   Box(

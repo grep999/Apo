@@ -82,7 +82,7 @@ fun CombatArenaScreen(
   onToggleAudioMute: () -> Unit = {},
   onInvalidSwapDrag: () -> Unit = {},
   onUnlockPassive: (String) -> Unit = {},
-  onSocketSupport: (String, Int) -> Unit = {},
+  onSocketSupport: (String, Int) -> Unit = { _, _ -> },
   onSkipSupport: () -> Unit = {},
   onBindArtifact: (String) -> Unit = {},
   onSkipArtifact: () -> Unit = {},
@@ -98,6 +98,7 @@ fun CombatArenaScreen(
   boardJuiceFx: BoardJuiceFx? = null,
   invalidSwapFx: InvalidSwapFx? = null,
   cardCastFx: CardCastFx? = null,
+  onDismissFirstCombatGuide: () -> Unit = {},
 ) {
   val combat = run.combat ?: return
   val enemy = combat.enemy
@@ -117,6 +118,21 @@ fun CombatArenaScreen(
   val hasChiselWand = "relic_chisel_wand" in run.relics && !combat.player.chiselWandUsedThisCombat
   val isWeavePhase = combat.phase == TurnPhase.WEAVE
   val isCastPhase = combat.phase == TurnPhase.CAST
+  val firstCombatGuideStep = when {
+    settings.firstCombatGuideSeen ||
+      run.currentAct != 1 ||
+      run.stats.enemiesSlain > 0 ||
+      combat.turnNumber > 1 ||
+      combat.phase !in setOf(TurnPhase.WEAVE, TurnPhase.CAST) -> null
+    combat.phase == TurnPhase.CAST -> 2
+    combat.turn.movesMadeThisTurn > 0 -> 1
+    else -> 0
+  }
+  LaunchedEffect(settings.firstCombatGuideSeen, run.stats.enemiesSlain, combat.turnNumber) {
+    if (!settings.firstCombatGuideSeen && (run.stats.enemiesSlain > 0 || combat.turnNumber > 1)) {
+      onDismissFirstCombatGuide()
+    }
+  }
   val isFogActive = combat.player.fogTapsRemaining > 0
   val showDreadTracker = run.currentAct == 3 &&
     enemy.isBoss &&
@@ -670,6 +686,49 @@ fun CombatArenaScreen(
         onOpenCircuit = { showUpayaCircuitDialog = true },
         onInspectLedger = { showLedgerDialog = true },
       )
+
+      firstCombatGuideStep?.let { step ->
+        val instruction = when (step) {
+          0 -> "Swap adjacent tiles to match 3+. The preview shows damage and Ink."
+          1 -> "Matches deal damage and add Ink. Use your remaining moves, then cast."
+          else -> "Tap affordable cards to spend Ink. Read enemy intents before ending your turn."
+        }
+        Surface(
+          color = CharredBasalt.copy(alpha = 0.96f),
+          shape = RoundedCornerShape(8.dp),
+          border = BorderStroke(1.dp, GildedBrass.copy(alpha = 0.75f)),
+          modifier = Modifier.fillMaxWidth().testTag("first_combat_guide"),
+        ) {
+          Row(
+            modifier = Modifier.padding(start = 8.dp, end = 4.dp, top = 3.dp, bottom = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = "FIRST FIGHT · ${step + 1}/3",
+                fontSize = 8.sp,
+                lineHeight = 9.sp,
+                fontWeight = FontWeight.Bold,
+                color = GildedBrass,
+              )
+              Text(
+                text = instruction,
+                fontSize = 9.sp,
+                lineHeight = 11.sp,
+                color = WarmParchment,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+            TextButton(
+              onClick = onDismissFirstCombatGuide,
+              modifier = Modifier.testTag("skip_first_combat_guide"),
+            ) {
+              Text("Skip", fontSize = 10.sp, color = WarmParchment)
+            }
+          }
+        }
+      }
 
       // 4. Non-Scrolling 7x7 Elemental Board + Live Drag-to-Swap + ADR-008 Incoming Row Preview
       val latestCombat by rememberUpdatedState(combat)
@@ -1370,7 +1429,7 @@ fun CombatArenaScreen(
             Spacer(Modifier.height(8.dp))
             Text(
               text = if (combat.phase == TurnPhase.COMBAT_WON) {
-                "${enemy.name} has dissolved into Prakāśa light! Your Sādhana reaches completion."
+                "${enemy.name} has dissolved into light! Your progress is complete."
               } else if (run.gameOverReason == GameOverReason.ZERO_FLASKS) {
                 "Your final Ember Flask shattered. Without alchemical fire, the expedition collapses."
               } else {
@@ -1414,7 +1473,7 @@ fun CombatArenaScreen(
       containerColor = CharredBasalt,
       title = {
         Text(
-          text = "${ill.veilTitle} (${ill.sanskritName})",
+          text = ill.veilTitle,
           color = if (mind.shattered) GildedBrass else VermilionHot,
         )
       },
@@ -1437,7 +1496,7 @@ fun CombatArenaScreen(
           )
           HorizontalDivider(color = KilnBrass.copy(alpha = 0.45f))
           Text(
-            text = "• At 6+ Attachment (Māyā Grip), enemy blows resonate for +25% damage.\n• At 10 Attachment (Vikalpa Collapse), clinging recoils for 4 HP & spawns 1 Ash mist.\n• Peel all 3 Illusion Seals via Sākṣī Witness or Non-Attached Wheel Flow to trigger PRATYABHIJÑĀ: shatter enemy Block, deal Clarity damage, gain +1.0× permanent Vimarśa, and earn +25 bonus Sādhana XP!",
+            text = "At 6+ Attachment, enemy attacks deal +25% damage. At 10 Attachment, take 4 damage and spawn 1 Ash mist. Remove all 3 Illusion Seals with Witness or alternating hues to shatter the illusion, break enemy Block, deal Clarity damage, gain a permanent +1.0× multiplier, and earn +25 XP.",
             style = MaterialTheme.typography.bodySmall,
             color = MutedAsh,
           )
@@ -1473,20 +1532,20 @@ fun CombatArenaScreen(
       text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
           Text(
-            text = skillDef.sanskritName,
+            text = "Signature skill progression",
             style = MaterialTheme.typography.labelMedium,
             color = VermilionHot,
           )
           Text(
-            text = "Humble Base: ${skillDef.baseHeat} Spanda • ${skillDef.baseFlavor}",
+            text = "Base power: ${skillDef.baseHeat} • ${skillDef.baseFlavor}",
             style = MaterialTheme.typography.bodyMedium,
             color = WarmParchment,
           )
           HorizontalDivider(color = KilnBrass.copy(alpha = 0.4f))
-          Text("Socketed Dhāraṇā Supports", style = MaterialTheme.typography.titleSmall, color = GildedBrass)
+          Text("Skill Supports", style = MaterialTheme.typography.titleSmall, color = GildedBrass)
           if (run.growth.socketedSupportIds.isEmpty()) {
             Text(
-              text = "No Dhāraṇā Supports socketed yet. Conquer chambers to draft and link Supports that transform this skill!",
+              text = "No supports linked yet. Conquer chambers to find supports that improve this skill.",
               style = MaterialTheme.typography.bodySmall,
               color = MutedAsh,
             )
@@ -1519,7 +1578,7 @@ fun CombatArenaScreen(
     AlertDialog(
       onDismissRequest = { showLedgerDialog = false },
       containerColor = CharredBasalt,
-      title = { Text("Prakāśa Kiln Ledger & Artifacts", color = GildedBrass) },
+      title = { Text("Combat Score & Artifacts", color = GildedBrass) },
       text = {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
           SpandaVimarsaLedgerHud(
@@ -1528,7 +1587,7 @@ fun CombatArenaScreen(
           )
           if (run.growth.tantricArtifactIds.isNotEmpty()) {
             HorizontalDivider(color = KilnBrass.copy(alpha = 0.4f))
-            Text("Bound Shaiva Tantric Items", style = MaterialTheme.typography.titleSmall, color = GildedBrass)
+            Text("Collected Artifacts", style = MaterialTheme.typography.titleSmall, color = GildedBrass)
             run.growth.tantricArtifactIds.forEach { artId ->
               val art = ProgressionCatalog.artifactByIdOrNull(artId) ?: return@forEach
               Text(
@@ -1717,7 +1776,7 @@ fun CombatArenaScreen(
           }
           item {
             Spacer(Modifier.height(4.dp))
-            Text("Shaiva Tantric Items (${run.growth.tantricArtifactIds.size})", style = MaterialTheme.typography.titleMedium, color = VermilionHot)
+            Text("Artifacts (${run.growth.tantricArtifactIds.size})", style = MaterialTheme.typography.titleMedium, color = VermilionHot)
           }
           if (run.growth.tantricArtifactIds.isEmpty()) {
             item {

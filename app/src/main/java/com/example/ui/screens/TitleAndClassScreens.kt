@@ -58,6 +58,8 @@ fun TitleScreen(
   onContinueRun: () -> Unit,
   onOpenCompendium: () -> Unit,
   onOpenSettings: () -> Unit,
+  endlessModeUnlocked: Boolean = false,
+  onNewEndlessRun: () -> Unit = {},
 ) {
   Box(
     modifier = Modifier
@@ -204,6 +206,28 @@ fun TitleScreen(
           )
         }
 
+        if (endlessModeUnlocked) {
+          OutlinedButton(
+            onClick = onNewEndlessRun,
+            modifier = Modifier
+              .fillMaxWidth()
+              .height(50.dp)
+              .testTag("new_endless_run_button"),
+            border = BorderStroke(1.5.dp, HueViolet),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.outlinedButtonColors(
+              containerColor = CharredBasalt.copy(alpha = 0.9f),
+              contentColor = WarmParchment,
+            ),
+          ) {
+            Text(
+              text = "Endless Pilgrimage — Unlocked",
+              style = MaterialTheme.typography.titleSmall,
+              fontWeight = FontWeight.Bold,
+            )
+          }
+        }
+
         OutlinedButton(
           onClick = onQuickDive,
           modifier = Modifier
@@ -225,7 +249,7 @@ fun TitleScreen(
           )
           Spacer(Modifier.width(6.dp))
           Text(
-            text = "Quick Dive — Ashen Monk (Lv.1 Āṇava)",
+            text = "Quick Dive — Ashen Monk (Level 1)",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,
             color = GildedBrass,
@@ -316,6 +340,7 @@ fun TitleScreen(
 fun ClassSelectScreen(
   onBack: () -> Unit,
   onStartRun: (HeroClass, String, Boolean, Int) -> Unit,
+  endlessMode: Boolean = false,
 ) {
   var selectedClass by remember { mutableStateOf(HeroClass.ASHEN_MONK) }
   var seedInput by remember { mutableStateOf("EF-${(100000..999999).random()}") }
@@ -330,7 +355,11 @@ fun ClassSelectScreen(
   ) {
     EmberfallTopBar(
       title = "Choose Your Vessel",
-      subtitle = "Ashen Monk • Quarry Witch • The Unlit",
+      subtitle = if (endlessMode) {
+        "Endless Mode • Acts I–III, then continue beyond the Ember Throne"
+      } else {
+        "Ashen Monk • Quarry Witch • The Unlit"
+      },
       onBack = onBack,
     )
 
@@ -384,7 +413,7 @@ fun ClassSelectScreen(
                   border = BorderStroke(1.dp, VermilionHot.copy(alpha = 0.8f)),
                 ) {
                   Text(
-                    text = "TRIKA KASHMIR SHAIVISM • FEATURED SĀDHAKA",
+                    text = "FEATURED CLASS",
                     style = MaterialTheme.typography.labelSmall,
                     color = GildedBrass,
                     fontWeight = FontWeight.ExtraBold,
@@ -420,7 +449,7 @@ fun ClassSelectScreen(
               }
               Text(
                 text = if (isMonkSpotlight) {
-                  "Āṇava Initiate → Jīvanmukta • ${hero.affinitySummary}"
+                  "Novice → Master • ${hero.affinitySummary}"
                 } else {
                   "${hero.title} • ${hero.affinitySummary}"
                 },
@@ -430,7 +459,7 @@ fun ClassSelectScreen(
               Spacer(Modifier.height(4.dp))
               Text(
                 text = if (isMonkSpotlight) {
-                  "Starts humble at Lv.1 (1.0× Vimarśa, 0 items). Grows every chamber via 3 Upāya paths, Dhāraṇā skill sockets, and sacred Shaiva Tantric items."
+                  "Start at Level 1 with a 1.0× multiplier. Improve after each chamber by choosing a skill path, adding support links, and collecting artifacts."
                 } else {
                   hero.description
                 },
@@ -439,7 +468,7 @@ fun ClassSelectScreen(
               )
               Spacer(Modifier.height(5.dp))
               Text(
-                text = "Lv.1 Skill: ${signatureSkill.name} (${signatureSkill.baseHeat} Spanda • 1 Open Link)",
+                text = "Level 1 Skill: ${signatureSkill.name} (${signatureSkill.baseHeat} Power • 1 Open Link)",
                 style = MaterialTheme.typography.labelSmall,
                 color = VermilionHot,
                 fontWeight = FontWeight.Bold,

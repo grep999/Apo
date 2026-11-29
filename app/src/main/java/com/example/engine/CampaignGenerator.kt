@@ -12,6 +12,23 @@ object CampaignGenerator {
 
   const val ACT_ROW_COUNT = 15
 
+  fun generateEndlessMap(region: Int, rng: SeededRng): Pair<ActMap, SeededRng> {
+    require(region > 0) { "Endless region must be positive." }
+    val (baseMap, nextRng) = generateActMap(3, rng)
+    val idsByOldId = baseMap.nodes.associate { node ->
+      node.id to "endless_${region}_r${node.row}_c${node.col}"
+    }
+    val regionMap = baseMap.copy(
+      nodes = baseMap.nodes.map { node ->
+        node.copy(
+          id = idsByOldId.getValue(node.id),
+          nextNodeIds = node.nextNodeIds.map(idsByOldId::getValue),
+        )
+      },
+    )
+    return regionMap to nextRng
+  }
+
   fun generateActMap(act: Int, rng: SeededRng): Pair<ActMap, SeededRng> {
     var currentRng = rng
     val rowCols = List(ACT_ROW_COUNT) { idx ->
@@ -229,6 +246,7 @@ object CampaignGenerator {
     dreadLevel: Int,
     isShade: Boolean,
     shadeDeckSize: Int,
+    endlessDepth: Int = 0,
   ): Int {
     if (isShade) {
       return 52 + (shadeDeckSize * 2) + (dreadLevel * 8)
@@ -241,7 +259,8 @@ object CampaignGenerator {
       else -> 1.0
     }
     val dreadMult = 1.0 + (dreadLevel * 0.1)
-    return (base * roleMult * dreadMult).roundToInt().coerceAtLeast(24)
+    val endlessMult = 1.0 + (endlessDepth.coerceIn(0, 8) * 0.05)
+    return (base * roleMult * dreadMult * endlessMult).roundToInt().coerceAtLeast(24)
   }
 
   /**

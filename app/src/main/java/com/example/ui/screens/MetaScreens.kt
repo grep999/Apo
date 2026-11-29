@@ -33,8 +33,10 @@ import com.example.ui.theme.*
 fun RunSummaryScreen(
   run: RunState,
   onReturnToTitle: () -> Unit,
+  onContinueIntoEndless: () -> Unit = {},
 ) {
   val title = when {
+    run.endlessDepth > 0 && run.gameOverReason != null -> "Endless Region ${run.endlessDepth} Ended"
     run.runWon && run.dreadEndingAchieved -> "Dread Sovereign Extinguished"
     run.runWon -> "Ember Throne Reclaimed"
     run.gameOverReason == GameOverReason.ZERO_FLASKS -> "Zero-Flask Collapse"
@@ -57,10 +59,21 @@ fun RunSummaryScreen(
         color = accent,
       )
       Text(
-        text = "${run.heroClass.displayName} • Act ${run.currentAct} • Seed ${run.seedLabel} • Dread ${run.dreadLevel}",
+        text = if (run.endlessDepth > 0) {
+          "${run.heroClass.displayName} • Endless Region ${run.endlessDepth} • Seed ${run.seedLabel} • Dread ${run.dreadLevel}"
+        } else {
+          "${run.heroClass.displayName} • Act ${run.currentAct} • Seed ${run.seedLabel} • Dread ${run.dreadLevel}"
+        },
         style = MaterialTheme.typography.titleMedium,
         color = WarmParchment,
       )
+      if (run.runWon && run.currentAct == 3 && !run.endlessMode) {
+        Text(
+          text = "Endless Mode unlocked. Continue with this build or finish the campaign here.",
+          style = MaterialTheme.typography.bodyMedium,
+          color = GildedBrass,
+        )
+      }
       Surface(
         color = CharredBasalt,
         shape = RoundedCornerShape(16.dp),
@@ -94,16 +107,31 @@ fun RunSummaryScreen(
       }
     }
 
-    Button(
-      onClick = onReturnToTitle,
-      modifier = Modifier
-        .fillMaxWidth()
-        .height(54.dp)
-        .testTag("summary_return_title"),
-      colors = ButtonDefaults.buttonColors(containerColor = MoltenEmber, contentColor = ObsidianVoid),
-      shape = RoundedCornerShape(14.dp),
-    ) {
-      Text("Return to Citadel", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      if (run.runWon && run.currentAct == 3 && !run.endlessMode) {
+        Button(
+          onClick = onContinueIntoEndless,
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(58.dp)
+            .testTag("continue_into_endless_button"),
+          colors = ButtonDefaults.buttonColors(containerColor = HueViolet, contentColor = ObsidianVoid),
+          shape = RoundedCornerShape(14.dp),
+        ) {
+          Text("Continue with this Build into Endless", fontWeight = FontWeight.Bold)
+        }
+      }
+      Button(
+        onClick = onReturnToTitle,
+        modifier = Modifier
+          .fillMaxWidth()
+          .height(54.dp)
+          .testTag("summary_return_title"),
+        colors = ButtonDefaults.buttonColors(containerColor = MoltenEmber, contentColor = ObsidianVoid),
+        shape = RoundedCornerShape(14.dp),
+      ) {
+        Text("Return to Citadel", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+      }
     }
   }
 }
