@@ -129,7 +129,7 @@ class ExampleRobolectricTest {
 
   @Test
   fun `endless map IDs are region scoped and enemy scaling is capped`() {
-    val seed = SeededRng.fromSeedString("ENDLESS-MAP")
+    val seed = SeededRng(SeededRng.fromSeedString("ENDLESS-MAP"))
     val (regionOne, afterRegionOne) = CampaignGenerator.generateEndlessMap(1, seed)
     val (regionTwo, _) = CampaignGenerator.generateEndlessMap(2, afterRegionOne)
     assertEquals(regionOne.nodes.size, regionOne.nodes.map { it.id }.distinct().size)
@@ -158,7 +158,7 @@ class ExampleRobolectricTest {
       currentAct = 3,
       runWon = true,
     )
-    composeTestRule.setContent {
+    composeTestRule.activity.setContent {
       EmberfallTheme {
         RunSummaryScreen(
           run = winningRun,
@@ -175,7 +175,7 @@ class ExampleRobolectricTest {
   @Test
   fun `unlocked Endless title entry starts a new Endless run`() {
     var started = false
-    composeTestRule.setContent {
+    composeTestRule.activity.setContent {
       EmberfallTheme {
         TitleScreen(
           activeRun = null,
@@ -2126,10 +2126,10 @@ class ExampleRobolectricTest {
       tileWidthDp >= 44f && tileHeightDp >= 44f,
     )
 
-    // Verify tapping the compact Kiln Ledger pill opens the full Prakāśa Kiln Ledger dialog
+    // Verify tapping the compact ledger pill opens the score and artifacts dialog.
     composeTestRule.onNodeWithTag("kiln_ledger_hud").assertIsDisplayed().performClick()
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithText("Prakāśa Kiln Ledger & Artifacts").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Combat Score & Artifacts").assertIsDisplayed()
   }
 
   @Test
