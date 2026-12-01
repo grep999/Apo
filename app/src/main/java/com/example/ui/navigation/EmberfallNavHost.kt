@@ -126,6 +126,16 @@ fun EmberfallRoot(viewModel: EmberfallViewModel) {
           }
         }
 
+        composable(AppDestination.OathAltar.route) {
+          BackHandler { /* The region requires an Oath before the map opens. */ }
+          runState?.let { run ->
+            OathAltarScreen(
+              run = run,
+              onChooseOath = { oath, replace -> viewModel.chooseEndlessOath(oath, replace) },
+            )
+          }
+        }
+
         composable(AppDestination.CombatArena.route) {
           BackHandler { viewModel.navigateTo(AppDestination.Title) }
           runState?.let { run ->
@@ -161,6 +171,7 @@ fun EmberfallRoot(viewModel: EmberfallViewModel) {
               onSkipRewardRelic = { viewModel.skipRewardRelic() },
               onAdvanceInlineToNode = { viewModel.advanceInlineToNode(it) },
               onOpenFullMapFromSpoils = { viewModel.openFullMapFromInlineSpoils() },
+              onRetireEndless = { viewModel.retireEndlessRun() },
               onDismissFirstCombatGuide = { viewModel.dismissFirstCombatGuide() },
               boardJuiceFx = boardJuiceFx,
               invalidSwapFx = invalidSwapFx,
@@ -184,6 +195,7 @@ fun EmberfallRoot(viewModel: EmberfallViewModel) {
               onSkipSupport = { viewModel.skipSupportChoice() },
               onBindArtifact = { viewModel.bindArtifact(it) },
               onSkipArtifact = { viewModel.skipArtifactChoice() },
+              onRetireEndless = { viewModel.retireEndlessRun() },
             )
           }
         }

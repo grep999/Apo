@@ -32,6 +32,7 @@ fun hueColor(hue: Hue): Color = when (hue) {
   Hue.MOSS -> HueMoss
   Hue.TIDE -> HueTide
   Hue.VIOLET -> HueViolet
+  Hue.CINDER -> HueCinder
 }
 
 fun tileColor(kind: TileKind): Color = when (kind) {

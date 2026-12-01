@@ -36,13 +36,18 @@ fun RunSummaryScreen(
   onContinueIntoEndless: () -> Unit = {},
 ) {
   val title = when {
+    run.gameOverReason == GameOverReason.RETIRED -> "Frontier Expedition Retired"
     run.endlessDepth > 0 && run.gameOverReason != null -> "Endless Region ${run.endlessDepth} Ended"
     run.runWon && run.dreadEndingAchieved -> "Dread Sovereign Extinguished"
     run.runWon -> "Ember Throne Reclaimed"
     run.gameOverReason == GameOverReason.ZERO_FLASKS -> "Zero-Flask Collapse"
     else -> "Extinguished in the Ash"
   }
-  val accent = if (run.runWon) GildedBrass else CrimsonRuin
+  val accent = when {
+    run.runWon -> GildedBrass
+    run.gameOverReason == GameOverReason.RETIRED -> HueViolet
+    else -> CrimsonRuin
+  }
 
   Column(
     modifier = Modifier
@@ -89,6 +94,9 @@ fun RunSummaryScreen(
           SummaryRow("Stones Shattered", "${run.stats.stonesShattered}")
           SummaryRow("Peak Spectrum", GameEngine.formatSpectrum(run.stats.highestSpectrumHalfSteps))
           SummaryRow("Remnants Held", "${run.remnants.size}")
+          if (run.activeOaths.isNotEmpty()) {
+            SummaryRow("Bound Oaths", run.activeOaths.joinToString { it.title })
+          }
           SummaryRow("Final Deck Size", "${run.masterDeck.size} cards")
         }
       }
@@ -99,7 +107,11 @@ fun RunSummaryScreen(
         modifier = Modifier.fillMaxWidth(),
       ) {
         Text(
-          text = "Your final deck echoes into Act I Row 5 for future runs (Relics never transfer).",
+          text = if (run.gameOverReason == GameOverReason.RETIRED) {
+            "Region ${run.endlessDepth} is recorded. Endless Mode remains unlocked for your next expedition."
+          } else {
+            "Your final deck echoes into Act I Row 5 for future runs (Relics never transfer)."
+          },
           style = MaterialTheme.typography.bodyMedium,
           color = HueViolet,
           modifier = Modifier.padding(12.dp),
@@ -243,7 +255,7 @@ fun CompendiumScreen(
                     color = if (run.victory) GildedBrass else CrimsonRuin,
                   )
                   Text(
-                    text = "Act ${run.actReached} • Seed ${run.seedLabel} • Slain ${run.enemiesSlain} • Peak ${GameEngine.formatSpectrum(run.highestSpectrumHalfSteps)}",
+                    text = "${if (run.endlessDepth > 0) "Endless Region ${run.endlessDepth}" else "Act ${run.actReached}"} • Seed ${run.seedLabel} • Slain ${run.enemiesSlain} • Peak ${GameEngine.formatSpectrum(run.highestSpectrumHalfSteps)}",
                     style = MaterialTheme.typography.labelSmall,
                     color = WarmParchment.copy(alpha = 0.85f),
                   )

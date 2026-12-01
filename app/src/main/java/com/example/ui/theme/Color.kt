@@ -31,4 +31,5 @@ val HueGold = Color(0xFFDFB13E) // Sthiti
 val HueMoss = Color(0xFF6BA052) // Saṃhāra
 val HueTide = Color(0xFF3897C4) // Tirodhāna
 val HueViolet = Color(0xFF8E6CC7) // Anugraha
+val HueCinder = Color(0xFF62D6C1)
 val HuePrism = Color(0xFFF7F2E6) // Bindu Prism Ivory

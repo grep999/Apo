@@ -132,7 +132,7 @@ fun TitleScreen(
         }
         Spacer(Modifier.height(10.dp))
         Text(
-          text = "EMBERFALL",
+          text = "OATH ALTAR",
           style = MaterialTheme.typography.displayLarge,
           color = WarmParchment,
         )

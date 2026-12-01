@@ -363,6 +363,7 @@ class MinimalTechnoAudioEngine(context: Context) {
       Hue.MOSS -> MinimalSfx.POP_MOSS
       Hue.TIDE -> MinimalSfx.POP_TIDE
       Hue.VIOLET -> MinimalSfx.POP_VIOLET
+      Hue.CINDER -> MinimalSfx.ASH
       null -> if (usedPrism) MinimalSfx.PRISM else MinimalSfx.ASH
     }
     playSfx(baseSfx, volume = 0.90f, pitchRate = rate)
@@ -408,6 +409,7 @@ class MinimalTechnoAudioEngine(context: Context) {
           Hue.MOSS -> MinimalSfx.POP_MOSS
           Hue.TIDE -> MinimalSfx.POP_TIDE
           Hue.VIOLET -> MinimalSfx.POP_VIOLET
+          Hue.CINDER -> MinimalSfx.ASH
           null -> MinimalSfx.PRISM
         }
         playSfx(sfx, volume = (0.88f + idx * 0.03f).coerceAtMost(1.0f), pitchRate = climbRate)

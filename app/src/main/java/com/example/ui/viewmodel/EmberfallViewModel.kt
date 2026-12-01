@@ -48,6 +48,7 @@ sealed class AppDestination(val route: String) {
   data object Title : AppDestination("title")
   data object ClassSelect : AppDestination("class_select")
   data object ActMap : AppDestination("act_map")
+  data object OathAltar : AppDestination("oath_altar")
   data object CombatArena : AppDestination("combat_arena")
   data object Rewards : AppDestination("rewards")
   data object Campfire : AppDestination("campfire")
@@ -253,7 +254,7 @@ class EmberfallViewModel(application: Application) : AndroidViewModel(applicatio
       _selectedSwapCoord.value = null
       _boardFeedback.value = null
       enqueuePersistence(PersistRequest.SaveActive(newRun))
-      _destination.value = AppDestination.ActMap
+      _destination.value = resolveDestinationForRun(newRun)
     }
   }
 
@@ -926,7 +927,7 @@ class EmberfallViewModel(application: Application) : AndroidViewModel(applicatio
     _selectedSwapCoord.value = null
     _boardFeedback.value = null
     commitRunUpdate(result.run)
-    _destination.value = AppDestination.ActMap
+    _destination.value = resolveDestinationForRun(result.run)
   }
 
   fun pickRewardCard(cardDefId: String) {
@@ -986,6 +987,11 @@ class EmberfallViewModel(application: Application) : AndroidViewModel(applicatio
     val reward = updated.pendingReward
     val allResolved = reward?.allChoicesResolved == true
     if (allResolved) {
+      val currentNode = updated.actMap.nodes.firstOrNull { it.id == updated.currentNodeId }
+      if (updated.endlessMode && currentNode?.type == MapNodeType.BOSS) {
+        commitRunUpdate(updated)
+        return
+      }
       val finished = GameEngine.execute(updated, GameCommand.FinishRewards)
       if (finished.accepted) {
         commitRunUpdate(finished.run)
@@ -1070,6 +1076,11 @@ class EmberfallViewModel(application: Application) : AndroidViewModel(applicatio
       }
       state = finished.run
     }
+    if (state.oathAltarPending) {
+      commitRunUpdate(state)
+      _destination.value = AppDestination.OathAltar
+      return
+    }
     val entered = GameEngine.execute(state, GameCommand.ChooseNode(nodeId))
     if (entered.accepted) {
       audioEngine.playSfx(MinimalSfx.SELECT, volume = 0.85f)
@@ -1080,7 +1091,7 @@ class EmberfallViewModel(application: Application) : AndroidViewModel(applicatio
       _destination.value = resolveDestinationForRun(entered.run)
     } else {
       commitRunUpdate(state)
-      _destination.value = AppDestination.ActMap
+      _destination.value = resolveDestinationForRun(state)
     }
   }
 
@@ -1097,7 +1108,7 @@ class EmberfallViewModel(application: Application) : AndroidViewModel(applicatio
       _selectedSwapCoord.value = null
       _boardFeedback.value = null
       commitRunUpdate(finished.run)
-      _destination.value = AppDestination.ActMap
+      _destination.value = resolveDestinationForRun(finished.run)
     } else {
       audioEngine.playSfx(MinimalSfx.REJECT, volume = 0.65f)
       _boardFeedback.value = finished.rejectionReason?.message
@@ -1110,7 +1121,36 @@ class EmberfallViewModel(application: Application) : AndroidViewModel(applicatio
     if (result.accepted) {
       audioEngine.playSfx(MinimalSfx.SELECT, volume = 0.78f)
       commitRunUpdate(result.run)
-      _destination.value = AppDestination.ActMap
+      _destination.value = resolveDestinationForRun(result.run)
+    }
+  }
+
+  fun chooseEndlessOath(oathId: OathId, replaceOathId: OathId?) {
+    val current = _runState.value ?: return
+    val result = GameEngine.execute(
+      current,
+      GameCommand.ChooseEndlessOath(oathId, replaceOathId),
+    )
+    if (result.accepted) {
+      audioEngine.playSfx(MinimalSfx.SELECT, volume = 0.88f)
+      commitRunUpdate(result.run)
+      _destination.value = resolveDestinationForRun(result.run)
+    } else {
+      audioEngine.playSfx(MinimalSfx.REJECT, volume = 0.68f)
+      _boardFeedback.value = result.rejectionReason?.message
+    }
+  }
+
+  fun retireEndlessRun() {
+    val current = _runState.value ?: return
+    val result = GameEngine.execute(current, GameCommand.RetireEndless)
+    if (result.accepted) {
+      audioEngine.playSfx(MinimalSfx.UI_CLICK, volume = 0.78f)
+      commitRunUpdate(result.run)
+      _destination.value = AppDestination.RunSummary
+    } else {
+      audioEngine.playSfx(MinimalSfx.REJECT, volume = 0.65f)
+      _boardFeedback.value = result.rejectionReason?.message
     }
   }
 
@@ -1461,6 +1501,7 @@ class EmberfallViewModel(application: Application) : AndroidViewModel(applicatio
     run.runWon || run.gameOverReason != null -> AppDestination.RunSummary
     run.combat != null -> AppDestination.CombatArena
     run.pendingReward != null -> AppDestination.Rewards
+    run.oathAltarPending -> AppDestination.OathAltar
     run.shopStock != null -> AppDestination.Merchant
     run.activeEvent != null -> AppDestination.Event
     // EFB-005: Keep Campfire destination whenever inNonCombatNode=true (including after Rest/Upgrade)

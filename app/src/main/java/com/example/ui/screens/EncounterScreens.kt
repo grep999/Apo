@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.engine.GameCatalog
 import com.example.engine.GameEngine
+import com.example.engine.MapNodeType
 import com.example.engine.ProgressionCatalog
 import com.example.engine.RunState
 import com.example.ui.components.CardPillView
@@ -39,10 +40,14 @@ fun RewardsScreen(
   onSkipSupport: () -> Unit = {},
   onBindArtifact: (String) -> Unit = {},
   onSkipArtifact: () -> Unit = {},
+  onRetireEndless: () -> Unit = {},
 ) {
   val reward = run.pendingReward ?: return
   var supportToReplace by remember(run.pendingReward) { mutableStateOf<String?>(null) }
   val canFinish = reward.allChoicesResolved
+  val atEndlessGuardian = run.endlessMode &&
+    run.endlessDepth > 0 &&
+    run.actMap.nodes.firstOrNull { it.id == run.currentNodeId }?.type == MapNodeType.BOSS
 
   Column(
     modifier = Modifier
@@ -50,7 +55,14 @@ fun RewardsScreen(
       .background(ObsidianVoid)
       .windowInsetsPadding(WindowInsets.safeDrawing),
   ) {
-    EmberfallTopBar(title = "Victory Spoils", subtitle = "Act ${run.currentAct} • Seed ${run.seedLabel}")
+    EmberfallTopBar(
+      title = "Victory Spoils",
+      subtitle = if (atEndlessGuardian) {
+        "Endless Region ${run.endlessDepth} • Seed ${run.seedLabel}"
+      } else {
+        "Act ${run.currentAct} • Seed ${run.seedLabel}"
+      },
+    )
     RunResourceBanner(run = run, modifier = Modifier.padding(horizontal = 16.dp))
 
     LazyColumn(
@@ -282,10 +294,29 @@ fun RewardsScreen(
     ) {
       if (!canFinish) {
         Text(
-          text = "Claim or skip all spoils before returning to the Spire Map.",
+          text = "Claim or skip all spoils before continuing.",
           style = MaterialTheme.typography.labelSmall,
           color = GildedBrass,
         )
+      }
+      if (atEndlessGuardian) {
+        Text(
+          text = "Region ${run.endlessDepth} cleared. Choose an Oath for the next frontier or retire safely.",
+          style = MaterialTheme.typography.labelSmall,
+          color = GildedBrass,
+        )
+        OutlinedButton(
+          onClick = onRetireEndless,
+          enabled = canFinish,
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(50.dp)
+            .testTag("retire_endless_button"),
+          border = BorderStroke(1.5.dp, HueViolet),
+          shape = RoundedCornerShape(14.dp),
+        ) {
+          Text("Retire Run & Record Results", color = HueViolet, fontWeight = FontWeight.Bold)
+        }
       }
       Button(
         onClick = onFinishRewards,
@@ -297,7 +328,11 @@ fun RewardsScreen(
         colors = ButtonDefaults.buttonColors(containerColor = MoltenEmber, contentColor = ObsidianVoid),
         shape = RoundedCornerShape(14.dp),
       ) {
-        Text("Return to Spire Map", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(
+          if (atEndlessGuardian) "Continue to Oath Altar" else "Return to Spire Map",
+          style = MaterialTheme.typography.titleMedium,
+          fontWeight = FontWeight.Bold,
+        )
       }
     }
   }

@@ -11,10 +11,17 @@ import kotlin.math.roundToInt
 object CampaignGenerator {
 
   const val ACT_ROW_COUNT = 15
+  private val ENDLESS_ROUTE_PROFILES = listOf(
+    listOf(3, 3, 3, 3, 3, 2, 3, 2, 2, 3, 3, 3, 3, 2, 1),
+    listOf(2, 3, 2, 3, 2, 2, 3, 1, 2, 3, 2, 2, 3, 1, 1),
+    listOf(3, 2, 3, 2, 3, 1, 2, 2, 1, 3, 2, 3, 2, 2, 1),
+    listOf(2, 3, 3, 2, 2, 1, 3, 2, 1, 2, 3, 2, 3, 1, 1),
+  )
 
   fun generateEndlessMap(region: Int, rng: SeededRng): Pair<ActMap, SeededRng> {
     require(region > 0) { "Endless region must be positive." }
-    val (baseMap, nextRng) = generateActMap(3, rng)
+    val routeProfile = ENDLESS_ROUTE_PROFILES[(region - 1) % ENDLESS_ROUTE_PROFILES.size]
+    val (baseMap, nextRng) = generateActMap(3, rng, routeProfile)
     val idsByOldId = baseMap.nodes.associate { node ->
       node.id to "endless_${region}_r${node.row}_c${node.col}"
     }
@@ -29,9 +36,16 @@ object CampaignGenerator {
     return regionMap to nextRng
   }
 
-  fun generateActMap(act: Int, rng: SeededRng): Pair<ActMap, SeededRng> {
+  fun generateActMap(act: Int, rng: SeededRng): Pair<ActMap, SeededRng> =
+    generateActMap(act, rng, rowWidths = null)
+
+  private fun generateActMap(
+    act: Int,
+    rng: SeededRng,
+    rowWidths: List<Int>?,
+  ): Pair<ActMap, SeededRng> {
     var currentRng = rng
-    val rowCols = List(ACT_ROW_COUNT) { idx ->
+    val defaultRowCols = List(ACT_ROW_COUNT) { idx ->
       val rowNum = idx + 1
       when {
         rowNum == 1 -> 3
@@ -40,6 +54,10 @@ object CampaignGenerator {
         rowNum == 15 -> 1 // Act Boss
         else -> 3
       }
+    }
+    val rowCols = rowWidths ?: defaultRowCols
+    require(rowCols.size == ACT_ROW_COUNT && rowCols.all { it in 1..3 }) {
+      "Route profile must define $ACT_ROW_COUNT rows with 1..3 nodes per row."
     }
 
     val rowsGrid = mutableListOf<List<MapNode>>()
@@ -247,9 +265,11 @@ object CampaignGenerator {
     isShade: Boolean,
     shadeDeckSize: Int,
     endlessDepth: Int = 0,
+    bloodPrice: Boolean = false,
   ): Int {
+    val bloodPriceMultiplier = if (bloodPrice) 1.2 else 1.0
     if (isShade) {
-      return 52 + (shadeDeckSize * 2) + (dreadLevel * 8)
+      return ((52 + (shadeDeckSize * 2) + (dreadLevel * 8)) * bloodPriceMultiplier).roundToInt()
     }
     val step = ((act - 1) * 5 + ((nodeIndex - 1) / 3).coerceIn(0, 4) + 1)
     val base = 36.0 * 1.11.pow(step.toDouble())
@@ -259,8 +279,8 @@ object CampaignGenerator {
       else -> 1.0
     }
     val dreadMult = 1.0 + (dreadLevel * 0.1)
-    val endlessMult = 1.0 + (endlessDepth.coerceIn(0, 8) * 0.05)
-    return (base * roleMult * dreadMult * endlessMult).roundToInt().coerceAtLeast(24)
+    val endlessMult = 1.0 + ((endlessDepth - 1).coerceIn(0, 8) * 0.05)
+    return (base * roleMult * dreadMult * endlessMult * bloodPriceMultiplier).roundToInt().coerceAtLeast(24)
   }
 
   /**

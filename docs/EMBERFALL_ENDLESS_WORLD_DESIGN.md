@@ -1,7 +1,7 @@
 # Emberfall: Endless Pilgrimage — Research and World Design
 
-**Status:** Concept proposal; no engine or map behavior changed by this document.
-**Direction:** Keep the existing three-Act campaign finite. Completing Act III unlocks Endless Mode; the post-victory offer continues into Endless with the player's current build. Endless then has clear, optional stopping points. Exact encounter counts, depth scaling, and new content are not locked here.
+**Status:** Research/design record for the world and route-generation direction. The player-facing product is now **Oath Altar** (internal project/package names remain Emberfall). The engine contains a v5 Endless prototype; see `docs/EMBERFALL_ENDLESS_ENDGAME_FORMULA.md` for the hour-scale endgame proposal and remaining gaps.
+**Direction:** Keep the existing three-Act campaign finite. Completing Act III unlocks Endless Mode; the post-victory offer continues into Endless with the player's current build. Endless has no final region and should offer clear, optional stopping points. Each Endless region begins with an Oath choice. Exact encounter counts, depth scaling, and new content remain unvalidated.
 
 ## Design thesis
 
@@ -12,6 +12,8 @@ Endless should mean **a post-campaign world with new horizons**, not one route r
 `Start → complete Acts I–III → unlock Endless → choose “Continue with this build” or finish → route through postgame regions → guardian → continue deeper or retire`
 
 Death remains a natural Endless run end. Act III completion persistently unlocks Endless; at the campaign victory, offer **Continue with this build** or **Finish campaign**. The first choice carries the winning build into the new frontier rather than extending the canonical Act count; the second ends the run without revoking the unlock. At each later guardian checkpoint, offer an equally clear **Continue** or **Retire** choice. Retirement closes the run and records its depth/build summary in local history; stopping should carry no penalty beyond ending that expedition. Do not invent a meta-currency to reward continuation.
+
+For later visits after unlock, direct entry into the frontier is recommended instead of replaying Acts I–III. The fresh-entry loadout is still a product/balance decision; the current prototype starts a fresh run at Act I.
 
 ## Research findings and design implications
 
@@ -29,11 +31,19 @@ These are design frameworks and broad PCG findings, **not** experiments proving 
 
 **Observed in source:** `CampaignGenerator.generateActMap` creates a deterministic, 15-row DAG. Row widths and many node categories are fixed by row; seeds affect node choices and branches, but not the overall climb-shaped structure. `validateMap` enforces reachability and a specific Act's route composition. `ActMapScreen` already has an illustrated parchment backdrop, region labels, winding Canvas trails, landmark medallions, inspectable nodes, and a next-route strip. It is not a plain list.
 
-The gap is primarily **world structure and replay depth**, not missing ornament: the parchment is a static backdrop for an abstract vertical ladder, not a changing, geographically continuous world. `RunState` stores one `ActMap` and `currentAct`; the third Act boss sets `runWon`. Enemy pools and events are keyed to Acts I–III. `RunSnapshotCodec` is v3, and `SimulationRunner` has a 60-node safety cap. Endless continuation therefore needs explicit run depth, region identity, content selection, save migration, and a truthful simulation stopping condition—not just another boss node.
+The gap is primarily **world structure and replay depth**, not missing ornament: the parchment is a static backdrop for an abstract vertical ladder, not a changing, geographically continuous world. The v5 prototype adds `endlessMode`, `endlessDepth`, and persisted Oath state while keeping `currentAct` within I–III; `RunSnapshotCodec` chains v2→v3→v4→v5 migrations. `generateEndlessMap` now cycles through four deterministic route-width profiles, but still reuses Act III's 15-row graph and node categories. Endless guardian rewards offer Continue to the Oath Altar or Retire, and Room migration 4→5 records Endless depth in run history. Enemy HP starts at Act III baseline in Region 1, rises by 5% per later region, and caps at +40%; this remains provisional pacing. The fresh title-screen entry still starts at Act I.
+
+## Oath Altar contract
+
+The first Endless region begins with an Oath choice immediately after the player carries an Act III build forward. Every later region also begins at an Oath Altar. The player cannot enter the region without committing to one offered rule change and its stated compensating gain. A selected Oath stays active until exchanged at a later Altar; at most two may be active. When both slots are occupied, the player selects a new Oath and chooses which existing one to replace. This creates a bounded run identity without allowing restrictions to stack without limit.
+
+The first implementation has four real pacts: **Cinder in the Wheel** adds a Spectrum-disrupting sixth board hue that pays 1 Spark per match; **The Muted Hand** disables card casts but grants a fourth Weave move; **Sealed Supports** suppresses socket effects and future Support offers but grants 2 opening Spark each combat; **The Blood Price** adds 20% enemy HP but improves combat Cinders by 30% and Sadhana XP by 20%. These are initial balance hypotheses, not researched values. Additions should alter the board, cards, sockets, or another core rule only when the tradeoff and gain are visible and the engine actually enforces both sides.
+
+`SimulationRunner` retains a 60-node safety cap, roughly four current regions. This is a simulator limit, not a runtime end condition, but it is too short to validate an hour-scale loop. Every cap-hit run must remain labeled incomplete. Also audit long-run persistence: `RunState.commandLog` is unbounded and each active snapshot serializes the full log. The current slice proves route-shape variation and voluntary retirement, not a full novelty director, long-run performance, or fun. See `docs/EMBERFALL_ENDLESS_ENDGAME_FORMULA.md` for the proposed circuit, bounded-pressure hypothesis, and validation plan.
 
 **Evidence limitation:** the documented balance pilot was only 100 simulated Dread 0 campaigns; the requested 10,000-run study did not complete, and synthetic policies cannot establish human enjoyment or endless-mode balance. See `docs/EMBERFALL_BALANCE_STUDY.md`.
 
-Do not implement endless depth by incrementing `currentAct` past 3: enemy/event selection and the terminal-boss path assume the existing Act I–III catalog. Add explicit expedition depth/region identity and route those values through content selection instead.
+Keep `currentAct` within I–III: enemy/event selection and the terminal-boss path assume the existing Act I–III catalog. Continue to route Endless progression through explicit `endlessMode` and `endlessDepth`; evolve content selection separately from the canonical Act catalog.
 
 Relevant implementation: `engine/CampaignGenerator.kt`, `engine/EngineModels.kt`, `engine/GameEngine.kt`, `engine/GameCatalog.kt`, `engine/SimulationRunner.kt`, `data/RunSnapshotCodec.kt`, and `ui/screens/ActMapScreen.kt`.
 

@@ -93,6 +93,7 @@ fun CombatArenaScreen(
   onSkipRewardRelic: () -> Unit = {},
   onAdvanceInlineToNode: (String) -> Unit = {},
   onOpenFullMapFromSpoils: () -> Unit = {},
+  onRetireEndless: () -> Unit = {},
   selectedSwapCoord: BoardCoord? = null,
   onSwapBoardCells: (Int, Int, Int, Int) -> Unit = { _, _, _, _ -> },
   boardJuiceFx: BoardJuiceFx? = null,
@@ -102,6 +103,7 @@ fun CombatArenaScreen(
 ) {
   val combat = run.combat ?: return
   val enemy = combat.enemy
+  val cardsMuted = OathId.MUTED_HAND in run.activeOaths
   val haptics = LocalHapticFeedback.current
   var showPilesModal by remember { mutableStateOf(false) }
   var showTwistInfoDialog by remember { mutableStateOf(false) }
@@ -596,7 +598,7 @@ fun CombatArenaScreen(
               if (isFogActive) {
                 CompactStatChip("FOG", "${combat.player.fogTapsRemaining}T", HueTide)
               }
-              CompactStatChip("MV", "${combat.tapsRemaining}/3", MoltenEmber)
+              CompactStatChip("MV", "${combat.tapsRemaining}/${GameEngine.tapsPerTurn(run)}", MoltenEmber)
               CompactStatChip("SPK", "${combat.resources.spark}", WarmParchment)
               Surface(
                 onClick = { showPilesModal = true },
@@ -1215,8 +1217,15 @@ fun CombatArenaScreen(
       }
 
       // 6. Hand Cards — Instant 1-tap casting in CAST or directly from WEAVE when affordable!
-      val hasAffordableHandCard = remember(combat.combatDeck.hand, combat.resources, combat.player.vigil) {
-        combat.combatDeck.hand.any { inst ->
+      if (cardsMuted) {
+        Text(
+          "The Muted Hand seals card casts; you have one extra Weave move.",
+          color = GildedBrass,
+          style = MaterialTheme.typography.labelSmall,
+        )
+      }
+      val hasAffordableHandCard = remember(combat.combatDeck.hand, combat.resources, combat.player.vigil, cardsMuted) {
+        !cardsMuted && combat.combatDeck.hand.any { inst ->
           val def = GameCatalog.cardById(inst.defId)
           GameEngine.tryPayCardCost(combat.resources, def, inst.upgraded) != null &&
             combat.player.vigil >= def.vigilCost
@@ -1235,7 +1244,7 @@ fun CombatArenaScreen(
             upgraded = cardInst.upgraded,
             resources = combat.resources,
             vigilAvailable = combat.player.vigil,
-            enabled = isCastPhase || isWeavePhase,
+            enabled = !cardsMuted && (isCastPhase || isWeavePhase),
             onClick = {
               if (settings.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
               val effectiveGeneric = (def.genericCost - if (cardInst.upgraded) def.upgradedGenericDiscount else 0).coerceAtLeast(0)
@@ -1397,6 +1406,7 @@ fun CombatArenaScreen(
         onAdvanceToNode = onAdvanceInlineToNode,
         onOpenFullMap = onOpenFullMapFromSpoils,
         onOpenLegacyRewards = onProceedVictory,
+        onRetireEndless = onRetireEndless,
       )
     } else if (combat.phase == TurnPhase.COMBAT_WON || combat.phase == TurnPhase.GAME_OVER) {
       Box(
@@ -1731,7 +1741,7 @@ fun CombatArenaScreen(
       title = { Text("Chisel Wand — Choose Hue", color = WarmParchment) },
       text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          Hue.WHEEL_ORDER.forEach { hue ->
+          (Hue.WHEEL_ORDER + listOfNotNull(Hue.CINDER.takeIf { it in combat.paintDeck.hueWeightsBp })).forEach { hue ->
             Button(
               onClick = {
                 onUseChiselWand(coord.row, coord.col, hue)
@@ -1769,7 +1779,7 @@ fun CombatArenaScreen(
         ) {
           item {
             Text("Board Paint Weights (ADR-003)", style = MaterialTheme.typography.titleMedium, color = MoltenEmber)
-            Hue.WHEEL_ORDER.forEach { hue ->
+            (Hue.WHEEL_ORDER + listOfNotNull(Hue.CINDER.takeIf { it in combat.paintDeck.hueWeightsBp })).forEach { hue ->
               val pct = (combat.paintDeck.hueWeightsBp[hue] ?: 2000) / 100.0
               Text("• ${hue.displayName}: ${"%.1f".format(pct)}% weight", style = MaterialTheme.typography.bodyMedium, color = hueColor(hue))
             }

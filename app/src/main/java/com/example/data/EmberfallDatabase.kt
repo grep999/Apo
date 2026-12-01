@@ -7,6 +7,7 @@ import androidx.room.Entity
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
+import androidx.room.ColumnInfo
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -50,6 +51,7 @@ data class RunHistoryEntity(
   val turnsTaken: Int,
   val highestSpectrumHalfSteps: Int,
   val finishedAtMillis: Long,
+  @ColumnInfo(defaultValue = "0") val endlessDepth: Int = 0,
 )
 
 @Dao
@@ -84,6 +86,7 @@ interface EmberfallDao {
     WHERE seedLabel = :seedLabel
       AND heroClassName = :heroClassName
       AND actReached = :actReached
+      AND endlessDepth = :endlessDepth
       AND turnsTaken = :turnsTaken
       AND enemiesSlain = :enemiesSlain
       AND terminationReason = :reason
@@ -93,6 +96,7 @@ interface EmberfallDao {
     seedLabel: String,
     heroClassName: String,
     actReached: Int,
+    endlessDepth: Int,
     turnsTaken: Int,
     enemiesSlain: Int,
     reason: String,
@@ -105,6 +109,7 @@ interface EmberfallDao {
       seedLabel = history.seedLabel,
       heroClassName = history.heroClassName,
       actReached = history.actReached,
+      endlessDepth = history.endlessDepth,
       turnsTaken = history.turnsTaken,
       enemiesSlain = history.enemiesSlain,
       reason = history.terminationReason,
@@ -121,7 +126,7 @@ interface EmberfallDao {
 
 @Database(
   entities = [ActiveRunEntity::class, ShadeDeckEntity::class, RunHistoryEntity::class],
-  version = 4,
+  version = 5,
   exportSchema = false,
 )
 abstract class EmberfallDatabase : RoomDatabase() {
@@ -158,7 +163,15 @@ abstract class EmberfallDatabase : RoomDatabase() {
       }
     }
 
-    val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+    val MIGRATION_4_5 = object : Migration(4, 5) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+          "ALTER TABLE run_history ADD COLUMN endlessDepth INTEGER NOT NULL DEFAULT 0"
+        )
+      }
+    }
+
+    val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
 
     @Volatile
     private var INSTANCE: EmberfallDatabase? = null

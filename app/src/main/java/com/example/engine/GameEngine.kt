@@ -28,6 +28,16 @@ object GameEngine {
   const val CAMPFIRE_GAMBLE_HP_COST = 8
   const val CAMPFIRE_GAMBLE_CINDERS = 35
 
+  fun tapsPerTurn(run: RunState): Int =
+    TurnState.TAPS_PER_TURN + if (OathId.MUTED_HAND in run.activeOaths) 1 else 0
+
+  private fun activeGrowth(run: RunState): CharacterGrowthState =
+    if (OathId.SEALED_SUPPORTS in run.activeOaths) {
+      run.growth.copy(socketedSupportIds = emptyList())
+    } else {
+      run.growth
+    }
+
   private class BoundedEventQueue {
     private var nextSeq = 1L
     private val items = mutableListOf<CombatEvent>()
@@ -110,6 +120,7 @@ object GameEngine {
 
   fun availableNodeIds(run: RunState): Set<String> {
     if (run.gameOverReason != null || run.runWon) return emptySet()
+    if (run.oathAltarPending) return emptySet()
     if (run.combat != null || run.pendingReward != null || run.shopStock != null || run.inNonCombatNode || run.activeEvent != null) {
       return emptySet()
     }
@@ -132,9 +143,37 @@ object GameEngine {
     if (run.gameOverReason != null || run.runWon) {
       return CommandRejectionReason.RUN_TERMINATED
     }
+    if (command == GameCommand.RetireEndless) {
+      val currentNode = run.actMap.nodes.firstOrNull { it.id == run.currentNodeId }
+      val rewardsResolved = run.pendingReward?.allChoicesResolved == true
+      return if (
+        run.endlessMode &&
+        currentNode?.type == MapNodeType.BOSS &&
+        rewardsResolved &&
+        (run.combat == null || run.combat.phase == TurnPhase.COMBAT_WON)
+      ) {
+        null
+      } else {
+        CommandRejectionReason.WRONG_PHASE
+      }
+    }
+    if (run.oathAltarPending && command !is GameCommand.ChooseEndlessOath) {
+      return CommandRejectionReason.OATH_REQUIRED
+    }
 
     return when (command) {
       GameCommand.ContinueIntoEndless -> CommandRejectionReason.WRONG_PHASE
+      GameCommand.RetireEndless -> CommandRejectionReason.WRONG_PHASE
+      is GameCommand.ChooseEndlessOath -> {
+        val hasRoom = run.activeOaths.size < OathCatalog.MAX_ACTIVE_OATHS
+        when {
+          !run.oathAltarPending || !run.endlessMode -> CommandRejectionReason.WRONG_PHASE
+          command.oathId !in OathCatalog.offersFor(run) -> CommandRejectionReason.OATH_UNAVAILABLE
+          hasRoom && command.replaceOathId != null -> CommandRejectionReason.WRONG_PHASE
+          !hasRoom && command.replaceOathId !in run.activeOaths -> CommandRejectionReason.OATH_UNAVAILABLE
+          else -> null
+        }
+      }
       is GameCommand.ChooseNode -> {
         if (run.combat != null || run.pendingReward != null || run.shopStock != null || run.inNonCombatNode || run.activeEvent != null) {
           CommandRejectionReason.WRONG_PHASE
@@ -201,6 +240,7 @@ object GameEngine {
       }
       is GameCommand.CastCard -> {
         val combat = run.combat ?: return CommandRejectionReason.NO_ACTIVE_COMBAT
+        if (OathId.MUTED_HAND in run.activeOaths) return CommandRejectionReason.OATH_BOUND
         if (combat.phase != TurnPhase.CAST) return CommandRejectionReason.WRONG_PHASE
         val inst = combat.combatDeck.hand.firstOrNull { it.uid == command.cardUid }
           ?: return CommandRejectionReason.CARD_NOT_IN_HAND
@@ -279,6 +319,7 @@ object GameEngine {
         val reward = run.pendingReward
         val rewardOpen = reward != null && (run.combat == null || run.combat.phase == TurnPhase.COMBAT_WON)
         when {
+          OathId.SEALED_SUPPORTS in run.activeOaths -> CommandRejectionReason.OATH_BOUND
           !rewardOpen -> CommandRejectionReason.WRONG_PHASE
           reward.supportPicked -> CommandRejectionReason.REWARD_ALREADY_CLAIMED
           command.supportId !in reward.supportChoices -> CommandRejectionReason.SUPPORT_UNAVAILABLE
@@ -291,6 +332,7 @@ object GameEngine {
         val reward = run.pendingReward
         val rewardOpen = reward != null && (run.combat == null || run.combat.phase == TurnPhase.COMBAT_WON)
         when {
+          OathId.SEALED_SUPPORTS in run.activeOaths -> CommandRejectionReason.OATH_BOUND
           !rewardOpen -> CommandRejectionReason.WRONG_PHASE
           reward.supportPicked || reward.supportChoices.isEmpty() -> CommandRejectionReason.REWARD_ALREADY_CLAIMED
           else -> null
@@ -404,6 +446,8 @@ object GameEngine {
       GameCommand.SkipArtifactChoice -> handleSkipArtifactChoice(run)
       GameCommand.FinishRewards -> handleFinishRewards(run)
       GameCommand.ContinueIntoEndless -> handleContinueIntoEndless(run)
+      is GameCommand.ChooseEndlessOath -> handleChooseEndlessOath(run, command)
+      GameCommand.RetireEndless -> handleRetireEndless(run)
       GameCommand.CampfireRest -> handleCampfireRest(run)
       is GameCommand.CampfireUpgradeCard -> handleCampfireUpgradeCard(run, command.cardUid)
       GameCommand.CampfireGamble -> handleCampfireGamble(run)
@@ -519,7 +563,11 @@ object GameEngine {
     val queue = BoundedEventQueue()
     val arenaTwist = ArenaTwist.forNode(run.runSeed, node.id, node.type)
     val (enemyDef, nextEnemyRng) = CampaignGenerator.pickEnemyForNode(run.currentAct, node.type, run.rng.enemy)
-    val (paintDeckInit, rngPaint1) = BoardPaintDeck.createInitial(run.masterDeck, run.rng.boardPaint)
+    val (paintDeckInit, rngPaint1) = BoardPaintDeck.createInitial(
+      masterDeck = run.masterDeck,
+      rng = run.rng.boardPaint,
+      includeCinder = OathId.CINDER_TILES in run.activeOaths,
+    )
     val startPrisms = 1 +
       (if ("relic_ashen_hourglass" in run.relics) 1 else 0) +
       (if ("remnant_hollow_ward" in run.remnants) 1 else 0) +
@@ -573,6 +621,7 @@ object GameEngine {
       isShade = enemyDef.isShade,
       shadeDeckSize = run.shadeDeckSnapshot.size,
       endlessDepth = run.endlessDepth,
+      bloodPrice = OathId.BLOOD_PRICE in run.activeOaths,
     )
 
     val enemy = EnemyState(
@@ -601,7 +650,8 @@ object GameEngine {
       (if (run.growth.hasArtifact("art_bhasma_casket")) 1 else 0)
     val initialMultTenths = TurnState.BASE_MULT_TENTHS +
       (if (run.growth.hasArtifact("art_tantraloka_folio")) 2 else 0)
-    val initialSpark = if ("remnant_ember_echo" in run.remnants) 1 else 0
+    val initialSpark = (if ("remnant_ember_echo" in run.remnants) 1 else 0) +
+      (if (OathId.SEALED_SUPPORTS in run.activeOaths) 2 else 0)
     var initialResources = ResourceState(spark = initialSpark)
     if ("remnant_tide_memory" in run.remnants) {
       initialResources = initialResources.addInk(Hue.TIDE, 1)
@@ -610,6 +660,9 @@ object GameEngine {
     if ("relic_covenant_ring" in run.relics) {
       initialResources = initialResources.addInk(Hue.GOLD, 1).addInk(Hue.EMBER, 1)
       queue.enqueue(EventPriority.RELIC, "Covenant Ring: +1 Gold & +1 Ember Ink.")
+    }
+    if (OathId.SEALED_SUPPORTS in run.activeOaths) {
+      queue.enqueue(EventPriority.STATUS, "Sealed Supports: +2 opening Spark.")
     }
     val initialSpectrum = if ("relic_refracting_lens" in run.relics) {
       SpectrumState(currentHue = Hue.EMBER, runLength = 1, halfSteps = 3)
@@ -625,7 +678,7 @@ object GameEngine {
         isAlert = true,
       )
     } else {
-      queue.enqueue(EventPriority.SYSTEM, "${enemy.name} engages — Phase: WEAVE (3 Swaps).")
+      queue.enqueue(EventPriority.SYSTEM, "${enemy.name} engages — Phase: WEAVE (${tapsPerTurn(run)} moves).")
     }
     if ("remnant_stone_memory" in run.remnants) queue.enqueue(EventPriority.RELIC, "Remnant of the Quarry: +6 starting Guard.")
     if ("remnant_violet_veil" in run.remnants) queue.enqueue(EventPriority.RELIC, "Remnant of the Choir: +3 starting Vigil.")
@@ -655,7 +708,7 @@ object GameEngine {
       turn = TurnState(
         turnNumber = 1,
         phase = TurnPhase.WEAVE,
-        tapsRemaining = TurnState.TAPS_PER_TURN,
+        tapsRemaining = tapsPerTurn(run),
         firstTapUsedThisTurn = false,
         comboMultTenths = initialMultTenths,
       ),
@@ -771,13 +824,18 @@ object GameEngine {
       }
 
       if (group.inkHue != null && group.inkAmount > 0) {
-        nextResources = nextResources.addInk(group.inkHue, group.inkAmount)
-        queue.enqueue(EventPriority.BOARD_POP, "+${group.inkAmount} ${group.inkHue.displayName} Ink.")
+        if (group.inkHue == Hue.CINDER && OathId.CINDER_TILES in run.activeOaths) {
+          nextResources = nextResources.addSpark(1)
+          queue.enqueue(EventPriority.BOARD_POP, "Cinder Oath: +1 Spark.")
+        } else {
+          nextResources = nextResources.addInk(group.inkHue, group.inkAmount)
+          queue.enqueue(EventPriority.BOARD_POP, "+${group.inkAmount} ${group.inkHue.displayName} Ink.")
+        }
       }
 
       // Ashen Monk Signature: Prayer Beads (+2 Ink on first Tap each turn)
       if ("relic_prayer_beads" in run.relics && !combat.turn.firstTapUsedThisTurn) {
-        val beadHue = group.inkHue ?: Hue.EMBER
+        val beadHue = group.inkHue?.takeUnless { it == Hue.CINDER } ?: Hue.EMBER
         nextResources = nextResources.addInk(beadHue, 2)
         queue.enqueue(EventPriority.RELIC, "Prayer Beads: First Tap grants +2 ${beadHue.displayName} Ink.")
       }
@@ -785,7 +843,9 @@ object GameEngine {
 
     // Stained Loupe: First Prism popped each combat grants +2 bonus Ink of its resolved hue
     if (group.prismCount > 0 && "relic_stained_loupe" in run.relics && !nextPlayer.firstPrismInkUsedThisCombat) {
-      val loupeHue = group.inkHue ?: group.resolvedHue ?: Hue.GOLD
+      val loupeHue = group.inkHue?.takeUnless { it == Hue.CINDER }
+        ?: group.resolvedHue?.takeUnless { it == Hue.CINDER }
+        ?: Hue.GOLD
       nextResources = nextResources.addInk(loupeHue, 2)
       nextPlayer = nextPlayer.copy(firstPrismInkUsedThisCombat = true)
       queue.enqueue(EventPriority.RELIC, "Stained Loupe: First Prism grants +2 ${loupeHue.displayName} Ink.")
@@ -920,7 +980,7 @@ object GameEngine {
     var nextSpectrum = combat.spectrum
 
     val twist = combat.arenaTwist
-    val growth = run.growth
+    val growth = activeGrowth(run)
     var spentVigilThisMove = false
     var anyAshCleared = false
     var anyNonAshCleared = false
@@ -1242,6 +1302,10 @@ object GameEngine {
             queue.enqueue(EventPriority.BOARD_POP, "+$inkAmt ${hue.displayName} Ink.")
           }
         }
+        if (wave.inkForHue(Hue.CINDER) > 0 && OathId.CINDER_TILES in run.activeOaths) {
+          nextResources = nextResources.addSpark(1)
+          queue.enqueue(EventPriority.BOARD_POP, "Cinder Oath: +1 Spark.")
+        }
 
         // Arena Twist: Spectrum Surge (+1 bonus Ink on wheel advance)
         if (twist == ArenaTwist.SPECTRUM_SURGE && spectrumAdvanced && wave.primaryHue != null) {
@@ -1251,7 +1315,7 @@ object GameEngine {
 
         // Ashen Monk Signature: Prayer Beads (+2 Ink on first Move each turn)
         if (waveIndex == 1 && "relic_prayer_beads" in run.relics && !combat.turn.firstTapUsedThisTurn) {
-          val beadHue = wave.primaryHue ?: Hue.EMBER
+          val beadHue = wave.primaryHue?.takeUnless { it == Hue.CINDER } ?: Hue.EMBER
           nextResources = nextResources.addInk(beadHue, 2)
           queue.enqueue(EventPriority.RELIC, "Prayer Beads: First Move grants +2 ${beadHue.displayName} Ink.")
         }
@@ -1259,7 +1323,7 @@ object GameEngine {
 
       // Stained Loupe: First Prism popped each combat grants +2 bonus Ink
       if (wave.prismCount > 0 && "relic_stained_loupe" in run.relics && !nextPlayer.firstPrismInkUsedThisCombat) {
-        val loupeHue = wave.primaryHue ?: Hue.GOLD
+        val loupeHue = wave.primaryHue?.takeUnless { it == Hue.CINDER } ?: Hue.GOLD
         nextResources = nextResources.addInk(loupeHue, 2)
         nextPlayer = nextPlayer.copy(firstPrismInkUsedThisCombat = true)
         queue.enqueue(EventPriority.RELIC, "Stained Loupe: First Prism grants +2 ${loupeHue.displayName} Ink.")
@@ -1489,7 +1553,7 @@ object GameEngine {
   private fun handleTriggerOverdrive(run: RunState): CommandResult {
     val combat = run.combat ?: return CommandResult(run, false, CommandRejectionReason.NO_ACTIVE_COMBAT)
     val queue = BoundedEventQueue()
-    val growth = run.growth
+    val growth = activeGrowth(run)
     val skillDef = ProgressionCatalog.signatureSkillFor(run.heroClass)
     var nextBoard = combat.board
     var nextPaintDeck = combat.paintDeck
@@ -1778,6 +1842,10 @@ object GameEngine {
           val inkAmt = wave.inkForHue(hue)
           if (inkAmt > 0) nextResources = nextResources.addInk(hue, inkAmt)
         }
+        if (wave.inkForHue(Hue.CINDER) > 0 && OathId.CINDER_TILES in run.activeOaths) {
+          nextResources = nextResources.addSpark(1)
+          queue.enqueue(EventPriority.BOARD_POP, "Cinder Oath: +1 Spark.")
+        }
       }
       if (wave.shatteredStone.isNotEmpty()) {
         nextPlayer = nextPlayer.copy(guardBlock = nextPlayer.guardBlock + wave.stoneDefenseBonus)
@@ -1858,7 +1926,7 @@ object GameEngine {
   private fun handleWitnessIllusion(run: RunState): CommandResult {
     val combat = run.combat ?: return CommandResult(run, false, CommandRejectionReason.NO_ACTIVE_COMBAT)
     val mind = combat.mindIllusion
-    val growth = run.growth
+    val growth = activeGrowth(run)
     val queue = BoundedEventQueue()
     val steps = mutableListOf<ScoringStep>()
 
@@ -2050,7 +2118,7 @@ object GameEngine {
       nextPlayer = nextPlayer.copy(vigil = nextPlayer.vigil - burnedVigil)
     }
 
-    val growth = run.growth
+    val growth = activeGrowth(run)
     var currentMultTenths = combat.turn.comboMultTenths
     var remainingOverpressure = combat.turn.overpressureMultTenths
     val cardHue = def.frameHue
@@ -2778,7 +2846,7 @@ object GameEngine {
       turn = TurnState(
         turnNumber = combat.turnNumber + 1,
         phase = TurnPhase.WEAVE,
-        tapsRemaining = TurnState.TAPS_PER_TURN,
+        tapsRemaining = tapsPerTurn(run),
         firstTapUsedThisTurn = false,
         skipWallRiseThisTurn = false,
         bonusMovesGrantedThisTurn = 0,
@@ -2904,18 +2972,28 @@ object GameEngine {
       else -> 30
     } + (run.currentAct * 8)
     val bonusCinders = (if ("relic_cinder_tongs" in run.relics) 15 else 0) + (if (kapalaBonus) 10 else 0)
-    val totalCinders = baseCinders + bonusCinders
+    val rawTotalCinders = baseCinders + bonusCinders
+    val totalCinders = if (OathId.BLOOD_PRICE in run.activeOaths) {
+      (rawTotalCinders * 130 + 50) / 100
+    } else {
+      rawTotalCinders
+    }
     val healAfter = if ("relic_sovereign_seal" in run.relics) 6 else 0
 
     // Encounter-by-encounter PoE2 Sādhana XP -> guaranteed Level 2 after Encounter 1!
     // Shattering the encounter's Mind Illusion (Pratyabhijñā) awards +25 bonus Sādhana XP!
     val pratyabhijnaBonusXp = if (combat.mindIllusion.shattered) 25 else 0
-    val xpGained = when {
+    val baseXpGained = when {
       isBoss -> 50
       isShade -> 36
       isElite -> 32
       else -> 20
     } + (if (kapalaBonus) 8 else 0) + pratyabhijnaBonusXp
+    val xpGained = if (OathId.BLOOD_PRICE in run.activeOaths) {
+      (baseXpGained * 120 + 50) / 100
+    } else {
+      baseXpGained
+    }
     val xpResult = run.growth.gainXp(xpGained)
 
     var currentRewardRng = run.rng.rewards
@@ -2926,7 +3004,10 @@ object GameEngine {
 
     // Draft 2 fresh Dhāraṇā Support Engravings so Signature Skill evolves encounter-by-encounter
     val unownedSupports = ProgressionCatalog.supportEngravings.filter { it.id !in xpResult.growth.socketedSupportIds }
-    val supportChoices = if (unownedSupports.isNotEmpty()) {
+    val supportChoices = if (
+      OathId.SEALED_SUPPORTS !in run.activeOaths &&
+      unownedSupports.isNotEmpty()
+    ) {
       val (shuffledSupports, rSup) = currentRewardRng.shuffled(unownedSupports)
       currentRewardRng = rSup
       shuffledSupports.take(2).map { it.id }
@@ -3124,6 +3205,7 @@ object GameEngine {
         endlessDepth = nextDepth,
         actMap = nextMap,
         currentNodeId = null,
+        oathAltarPending = true,
         hp = (cleared.hp + 15).coerceAtMost(cleared.maxHp),
       )
     } else if (node?.type == MapNodeType.BOSS && cleared.currentAct < 3) {
@@ -3162,10 +3244,37 @@ object GameEngine {
         runWon = false,
         endlessMode = true,
         endlessDepth = firstDepth,
+        oathAltarPending = true,
       ),
       accepted = true,
     )
   }
+
+  private fun handleChooseEndlessOath(
+    run: RunState,
+    command: GameCommand.ChooseEndlessOath,
+  ): CommandResult {
+    val retainedOaths = command.replaceOathId
+      ?.let { replace -> run.activeOaths.filterNot { it == replace } }
+      ?: run.activeOaths
+    val updatedOaths = retainedOaths + command.oathId
+    return CommandResult(
+      run.copy(
+        activeOaths = updatedOaths,
+        oathAltarPending = false,
+      ),
+      accepted = true,
+    )
+  }
+
+  private fun handleRetireEndless(run: RunState): CommandResult = CommandResult(
+    run.copy(
+      pendingReward = null,
+      combat = null,
+      gameOverReason = GameOverReason.RETIRED,
+    ),
+    accepted = true,
+  )
 
   private fun handleCampfireRest(run: RunState): CommandResult {
     val healed = maxOf(14, (run.maxHp * 35) / 100)

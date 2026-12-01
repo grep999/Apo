@@ -288,6 +288,30 @@ fun ActMapScreen(
                 }
               }
             }
+            if (run.activeOaths.isNotEmpty()) {
+              LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                items(run.activeOaths, key = { "oath_${it.name}" }) { oath ->
+                  Surface(
+                    color = CharredBasalt,
+                    shape = RoundedCornerShape(7.dp),
+                    border = BorderStroke(1.dp, MoltenEmber.copy(alpha = 0.75f)),
+                    modifier = Modifier.testTag("active_oath_${oath.name.lowercase()}"),
+                  ) {
+                    Text(
+                      text = "OATH: ${oath.title}",
+                      fontSize = 9.sp,
+                      lineHeight = 10.sp,
+                      fontFamily = IbmPlexMonoFamily,
+                      color = WarmParchment,
+                      modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                    )
+                  }
+                }
+              }
+            }
           }
         }
       }

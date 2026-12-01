@@ -1,6 +1,7 @@
 package com.example.data
 
 import com.example.engine.RunState
+import com.example.engine.GameOverReason
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
@@ -98,8 +99,9 @@ class EmberfallRepository(
         turnsTaken = run.stats.turnsTaken,
         highestSpectrumHalfSteps = run.stats.highestSpectrumHalfSteps,
         finishedAtMillis = now,
+        endlessDepth = if (run.endlessMode) run.endlessDepth else 0,
       )
-      val shadeDeck = if (!run.runWon) {
+      val shadeDeck = if (!run.runWon && run.gameOverReason != GameOverReason.RETIRED) {
         ShadeDeckEntity(
           id = 1,
           heroClassName = run.heroClass.displayName,

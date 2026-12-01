@@ -186,7 +186,7 @@ object BoardEngine {
 
     if (kind is TileKind.Prism) {
       // Prism acts as wildcard for any adjacent hue -> ensure it doesn't complete a 3-in-a-row on spawn
-      for (hue in Hue.WHEEL_ORDER) {
+      for (hue in Hue.entries) {
         val hRun = countLineRun(grid, row, col, 0, 1, sealedColumns) {
           it == TileKind.Playable(hue) || it is TileKind.Prism
         }
@@ -353,7 +353,8 @@ object BoardEngine {
         resolvedHue = if (contactingHues.isEmpty()) {
           null
         } else {
-          Hue.wheelOrderedFrom(currentRunHue).first { it in contactingHues }
+          Hue.wheelOrderedFrom(currentRunHue).firstOrNull { it in contactingHues }
+            ?: Hue.CINDER.takeIf { it in contactingHues }
         }
 
         visited.addAll(prismCluster)
@@ -526,6 +527,9 @@ object BoardEngine {
   ): Pair<Int, SpectrumState> {
     if (isDirectAshGroup) {
       return current.halfSteps to current
+    }
+    if (resolvedHue == Hue.CINDER) {
+      return 2 to SpectrumState()
     }
     if (resolvedHue == null) {
       if (!usedPrism) return current.halfSteps to current
@@ -865,7 +869,7 @@ object BoardEngine {
       }
     }
 
-    for (hue in Hue.WHEEL_ORDER) {
+    for (hue in Hue.entries) {
       scanLines(hue = hue, isAsh = false, isPurePrism = false) { kind ->
         kind == TileKind.Playable(hue) || kind is TileKind.Prism
       }
@@ -953,7 +957,8 @@ object BoardEngine {
       expectedNext != null && (hueCounts[expectedNext] ?: 0) > 0 -> expectedNext
       hueCounts.isNotEmpty() -> {
         val maxCount = hueCounts.values.max()
-        wheelOrder.first { (hueCounts[it] ?: 0) == maxCount }
+        wheelOrder.firstOrNull { (hueCounts[it] ?: 0) == maxCount }
+          ?: Hue.CINDER.takeIf { hueCounts[it] == maxCount }
       }
       else -> null
     }

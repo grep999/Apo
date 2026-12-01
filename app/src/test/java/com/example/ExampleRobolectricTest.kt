@@ -56,6 +56,7 @@ import com.example.ui.screens.CampfireScreen
 import com.example.ui.screens.ClassSelectScreen
 import com.example.ui.screens.CombatArenaScreen
 import com.example.ui.screens.EventScreen
+import com.example.ui.screens.OathAltarScreen
 import com.example.ui.screens.RunSummaryScreen
 import com.example.ui.screens.RewardsScreen
 import com.example.ui.screens.SettingsScreen
@@ -87,7 +88,7 @@ class ExampleRobolectricTest {
   fun `read string from context`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
     val appName = context.getString(R.string.app_name)
-    assertEquals("Emberfall", appName)
+    assertEquals("Oath Altar", appName)
   }
 
   @Test
@@ -108,8 +109,14 @@ class ExampleRobolectricTest {
     assertEquals(completedActThree.relics, continued.run.relics)
     assertTrue(continued.run.actMap.nodes.all { it.id.startsWith("endless_1_") })
 
-    val boss = continued.run.actMap.nodes.single { it.type == MapNodeType.BOSS }
-    val atBoss = continued.run.copy(
+    val firstOath = OathCatalog.offersFor(continued.run).first()
+    val bound = GameEngine.execute(
+      continued.run,
+      GameCommand.ChooseEndlessOath(firstOath),
+    )
+    assertTrue(bound.accepted)
+    val boss = bound.run.actMap.nodes.single { it.type == MapNodeType.BOSS }
+    val atBoss = bound.run.copy(
       currentNodeId = boss.id,
       pendingReward = RewardBundle(cindersEarned = 0, cardChoices = emptyList()),
     )
@@ -119,6 +126,23 @@ class ExampleRobolectricTest {
     assertTrue(nextRegion.run.endlessMode)
     assertTrue(nextRegion.run.actMap.nodes.all { it.id.startsWith("endless_2_") })
     assertNull(nextRegion.run.currentNodeId)
+    assertTrue(nextRegion.run.oathAltarPending)
+
+    val retired = GameEngine.execute(atBoss, GameCommand.RetireEndless)
+    assertTrue(retired.accepted)
+    assertEquals(GameOverReason.RETIRED, retired.run.gameOverReason)
+    assertEquals(1, retired.run.endlessDepth)
+    assertEquals(continued.run.actMap, retired.run.actMap)
+    assertEquals(GameCommand.RetireEndless, GameCommand.deserialize("RETIRE_ENDLESS"))
+    assertEquals(GameOverReason.RETIRED, RunSnapshotCodec.decode(RunSnapshotCodec.encode(retired.run)).gameOverReason)
+    assertEquals(
+      CommandRejectionReason.RUN_TERMINATED,
+      GameEngine.execute(retired.run, GameCommand.RetireEndless).rejectionReason,
+    )
+    assertEquals(
+      CommandRejectionReason.WRONG_PHASE,
+      GameEngine.execute(continued.run, GameCommand.RetireEndless).rejectionReason,
+    )
 
     val rejectedActTwo = completedActThree.copy(currentAct = 2)
     assertEquals(
@@ -130,8 +154,20 @@ class ExampleRobolectricTest {
   @Test
   fun `endless map IDs are region scoped and enemy scaling is capped`() {
     val seed = SeededRng(SeededRng.fromSeedString("ENDLESS-MAP"))
-    val (regionOne, afterRegionOne) = CampaignGenerator.generateEndlessMap(1, seed)
-    val (regionTwo, _) = CampaignGenerator.generateEndlessMap(2, afterRegionOne)
+    var mapRng = seed
+    val regions = (1..5).map { depth ->
+      val (map, nextRng) = CampaignGenerator.generateEndlessMap(depth, mapRng)
+      mapRng = nextRng
+      map
+    }
+    val regionOne = regions.first()
+    val regionTwo = regions[1]
+    fun widths(map: ActMap) = (1..CampaignGenerator.ACT_ROW_COUNT).map { row ->
+      map.nodes.count { it.row == row }
+    }
+    assertTrue(regions.all(CampaignGenerator::validateMap))
+    assertEquals(4, regions.take(4).map(::widths).distinct().size)
+    assertEquals(widths(regionOne), widths(regions.last()))
     assertEquals(regionOne.nodes.size, regionOne.nodes.map { it.id }.distinct().size)
     assertTrue(regionOne.nodes.all { it.id.startsWith("endless_1_") })
     assertTrue(regionTwo.nodes.all { it.id.startsWith("endless_2_") })
@@ -147,8 +183,68 @@ class ExampleRobolectricTest {
       shadeDeckSize = 0,
       endlessDepth = depth,
     )
-    assertTrue(hp(1) > hp(0))
-    assertEquals(hp(8), hp(20))
+    assertEquals(hp(0), hp(1))
+    assertTrue(hp(2) > hp(1))
+    assertEquals(hp(9), hp(20))
+  }
+
+  @Test
+  fun `endless guardian rewards offer safe retirement`() {
+    val started = GameEngine.startNewRun(HeroClass.ASHEN_MONK, "ENDLESS-RETIRE-UI")
+    val (endlessMap, nextMapRng) = CampaignGenerator.generateEndlessMap(1, started.rng.map)
+    val boss = endlessMap.nodes.single { it.type == MapNodeType.BOSS }
+    val run = started.copy(
+      currentAct = 3,
+      actMap = endlessMap,
+      rng = started.rng.copy(map = nextMapRng),
+      currentNodeId = boss.id,
+      pendingReward = RewardBundle(cindersEarned = 0, cardChoices = emptyList()),
+      endlessMode = true,
+      endlessDepth = 1,
+    )
+    var retired = false
+    composeTestRule.activity.setContent {
+      EmberfallTheme {
+        RewardsScreen(
+          run = run,
+          onPickCard = {},
+          onSkipCard = {},
+          onClaimRelic = {},
+          onSkipRelic = {},
+          onFinishRewards = {},
+          onRetireEndless = { retired = true },
+        )
+      }
+    }
+
+    composeTestRule.onNodeWithTag("retire_endless_button").assertIsDisplayed().performClick()
+    assertTrue(retired)
+    composeTestRule.onNodeWithText("Continue to Oath Altar").assertIsDisplayed()
+
+    var inlineRetired = false
+    composeTestRule.activity.setContent {
+      EmberfallTheme {
+        InlineSpoilsAndGrowthOverlay(
+          run = run,
+          onUnlockPassive = {},
+          onSocketSupport = { _, _ -> },
+          onSkipSupport = {},
+          onBindArtifact = {},
+          onSkipArtifact = {},
+          onClaimRelic = {},
+          onSkipRelic = {},
+          onPickCard = {},
+          onSkipCard = {},
+          onRerollCards = {},
+          onAdvanceToNode = {},
+          onOpenFullMap = {},
+          onOpenLegacyRewards = {},
+          onRetireEndless = { inlineRetired = true },
+        )
+      }
+    }
+    composeTestRule.onNodeWithTag("inline_retire_endless").assertIsDisplayed().performClick()
+    assertTrue(inlineRetired)
   }
 
   @Test
@@ -194,7 +290,7 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `run snapshot codec v4 roundtrip migrates v2 and v3 and rejects corrupt TileKind`() {
+  fun `run snapshot codec v5 roundtrip migrates older schemas and rejects corrupt TileKind`() {
     val started = GameEngine.startNewRun(HeroClass.THE_UNLIT, "CODEC-V3", unlitCovenantActive = true, dreadLevel = 1)
     val nodeId = GameEngine.availableNodeIds(started).first()
     val inCombat = GameEngine.execute(started, GameCommand.ChooseNode(nodeId)).run
@@ -263,6 +359,60 @@ class ExampleRobolectricTest {
     assertThrows(IllegalArgumentException::class.java) {
       RunSnapshotCodec.decode(corruptJson)
     }
+  }
+
+  @Test
+  fun `snapshot preserves active Oaths and migrates a v4 region entrance to the altar`() {
+    val start = GameEngine.startNewRun(HeroClass.ASHEN_MONK, "OATH-SNAPSHOT")
+    val (endlessMap, nextMapRng) = CampaignGenerator.generateEndlessMap(2, start.rng.map)
+    val run = start.copy(
+      currentAct = 3,
+      actMap = endlessMap,
+      rng = start.rng.copy(map = nextMapRng),
+      endlessMode = true,
+      endlessDepth = 2,
+      activeOaths = listOf(OathId.CINDER_TILES, OathId.MUTED_HAND),
+      oathAltarPending = true,
+    )
+    val decoded = RunSnapshotCodec.decode(RunSnapshotCodec.encode(run))
+    assertEquals(run.activeOaths, decoded.activeOaths)
+    assertTrue(decoded.oathAltarPending)
+
+    val legacyV4 = JSONObject(RunSnapshotCodec.encode(run)).apply {
+      put("schemaVersion", 4)
+      remove("activeOaths")
+      remove("oathAltarPending")
+    }
+    val migrated = RunSnapshotCodec.decode(legacyV4.toString())
+    assertEquals(emptyList<OathId>(), migrated.activeOaths)
+    assertTrue(migrated.oathAltarPending)
+  }
+
+  @Test
+  fun `Oath Altar requires choosing which vow to exchange when full`() {
+    val run = GameEngine.startNewRun(HeroClass.ASHEN_MONK, "OATH-UI").copy(
+      endlessMode = true,
+      endlessDepth = 3,
+      activeOaths = listOf(OathId.MUTED_HAND, OathId.SEALED_SUPPORTS),
+      oathAltarPending = true,
+    )
+    val offered = OathCatalog.offersFor(run).first()
+    var chosenOath: OathId? = null
+    var replacedOath: OathId? = null
+
+    composeTestRule.activity.setContent {
+      EmberfallTheme {
+        OathAltarScreen(run) { oath, replace ->
+          chosenOath = oath
+          replacedOath = replace
+        }
+      }
+    }
+
+    composeTestRule.onNodeWithTag("oath_offer_${offered.name.lowercase()}").performClick()
+    composeTestRule.onNodeWithTag("oath_replace_muted_hand").performScrollTo().performClick()
+    assertEquals(offered, chosenOath)
+    assertEquals(OathId.MUTED_HAND, replacedOath)
   }
 
   @Test
@@ -911,7 +1061,25 @@ class ExampleRobolectricTest {
       assertNull(db.emberfallDao().getActiveRun())
       assertEquals(1, db.emberfallDao().observeRunHistory().first().size)
 
-      // 2. Victorious run MUST NOT overwrite the dead Shade deck
+      // 2. Retiring at an Endless checkpoint records the expedition without changing Shade memory
+      val retiredRun = GameEngine.startNewRun(HeroClass.QUARRY_WITCH, "EFB006-RETIRED")
+        .copy(
+          currentAct = 3,
+          endlessMode = true,
+          endlessDepth = 4,
+          gameOverReason = GameOverReason.RETIRED,
+        )
+      repo.saveActiveRun(retiredRun)
+      repo.recordFinishedRun(retiredRun)
+      assertEquals("Retiring must preserve the previous defeated Shade deck", expectedDeadDeck, repo.loadShadeDeckIds())
+      assertNull(db.emberfallDao().getActiveRun())
+      assertEquals(2, db.emberfallDao().observeRunHistory().first().size)
+      assertEquals(
+        4,
+        db.emberfallDao().observeRunHistory().first().single { it.seedLabel == retiredRun.seedLabel }.endlessDepth,
+      )
+
+      // 3. Victorious run MUST NOT overwrite the dead Shade deck
       val wonRun = GameEngine.startNewRun(HeroClass.THE_UNLIT, "EFB006-VICTORY")
         .copy(currentAct = 3, runWon = true, gameOverReason = null)
       repo.saveActiveRun(wonRun)
@@ -919,11 +1087,11 @@ class ExampleRobolectricTest {
 
       assertEquals("Winning run must preserve previous defeated Shade deck", expectedDeadDeck, repo.loadShadeDeckIds())
       assertNull(db.emberfallDao().getActiveRun())
-      assertEquals(2, db.emberfallDao().observeRunHistory().first().size)
+      assertEquals(3, db.emberfallDao().observeRunHistory().first().size)
 
-      // 3. Duplicate recordFinishedRun call on same finished run is idempotent (no duplicate history row)
+      // 4. Duplicate recordFinishedRun call on same finished run is idempotent (no duplicate history row)
       repo.recordFinishedRun(wonRun)
-      assertEquals(2, db.emberfallDao().observeRunHistory().first().size)
+      assertEquals(3, db.emberfallDao().observeRunHistory().first().size)
     } finally {
       db.close()
     }
@@ -1313,6 +1481,7 @@ class ExampleRobolectricTest {
       assertEquals("LEGACY-V2", history.first().seedLabel)
       assertTrue(history.first().victory)
       assertFalse(history.first().dreadEndingAchieved)
+      assertEquals(0, history.first().endlessDepth)
     } finally {
       roomDbV2.close()
       context.deleteDatabase(dbNameV2)
@@ -1898,6 +2067,7 @@ class ExampleRobolectricTest {
         seedLabel: String,
         heroClassName: String,
         actReached: Int,
+        endlessDepth: Int,
         turnsTaken: Int,
         enemiesSlain: Int,
         reason: String,

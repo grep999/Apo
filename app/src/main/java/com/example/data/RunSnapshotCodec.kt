@@ -5,7 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Versioned lossless deterministic JSON codec for RunState snapshots (v2 -> v4 migrations included).
+ * Versioned lossless deterministic JSON codec for RunState snapshots (v2 -> v5 migrations included).
  * Explicitly rejects corrupt/unknown TileKind strings rather than silently defaulting.
  */
 object RunSnapshotCodec {
@@ -43,6 +43,8 @@ object RunSnapshotCodec {
     root.put("runWon", run.runWon)
     root.put("endlessMode", run.endlessMode)
     root.put("endlessDepth", run.endlessDepth)
+    root.put("activeOaths", JSONArray(run.activeOaths.map { it.name }))
+    root.put("oathAltarPending", run.oathAltarPending)
 
     root.put("masterDeck", encodeCards(run.masterDeck))
     root.put("relics", JSONArray(run.relics))
@@ -74,6 +76,10 @@ object RunSnapshotCodec {
     }
     if (schemaVersion == 3) {
       root = migrateV3ToV4(root)
+      schemaVersion = 4
+    }
+    if (schemaVersion == 4) {
+      root = migrateV4ToV5(root)
     }
 
     val rngObj = root.getJSONObject("rng")
@@ -120,6 +126,11 @@ object RunSnapshotCodec {
       runWon = root.getBoolean("runWon"),
       endlessMode = root.optBoolean("endlessMode", false),
       endlessDepth = root.optInt("endlessDepth", 0),
+      activeOaths = root.optJSONArray("activeOaths")
+        ?.let(::decodeStringList)
+        ?.map { OathId.valueOf(it) }
+        .orEmpty(),
+      oathAltarPending = root.optBoolean("oathAltarPending", false),
       stats = decodeStats(root.getJSONObject("stats")),
       growth = root.optJSONObject("growth")?.let { decodeGrowth(it) } ?: CharacterGrowthState(),
       commandLog = decodeStringList(root.getJSONArray("commandLog")),
@@ -140,6 +151,24 @@ object RunSnapshotCodec {
     require(run.endlessMode || run.endlessDepth == 0) {
       "Non-endless run cannot have endlessDepth=${run.endlessDepth}"
     }
+    require(run.activeOaths.distinct().size == run.activeOaths.size) { "Duplicate active Oath." }
+    require(run.activeOaths.size <= OathCatalog.MAX_ACTIVE_OATHS) {
+      "Too many active Oaths: ${run.activeOaths.size}"
+    }
+    require(run.endlessMode || run.activeOaths.isEmpty()) { "Non-endless run cannot have active Oaths." }
+    require(
+      !run.oathAltarPending ||
+        (
+          run.endlessMode &&
+            run.endlessDepth > 0 &&
+            run.currentNodeId == null &&
+            run.combat == null &&
+            run.pendingReward == null &&
+            run.shopStock == null &&
+            run.activeEvent == null &&
+            !run.inNonCombatNode
+          ),
+    ) { "Invalid pending Oath Altar state." }
     require(run.maxHp > 0 && run.hp in 0..run.maxHp) { "Invalid HP bounds: ${run.hp}/${run.maxHp}" }
     require(run.maxFlasks > 0 && run.flasks in 0..run.maxFlasks) { "Invalid Flask bounds: ${run.flasks}/${run.maxFlasks}" }
     require(run.cinders >= 0) { "Negative cinders=${run.cinders}" }
@@ -281,9 +310,24 @@ object RunSnapshotCodec {
   }
 
   private fun migrateV3ToV4(v3: JSONObject): JSONObject = JSONObject(v3.toString()).apply {
-    put("schemaVersion", RunState.CURRENT_SCHEMA_VERSION)
+    put("schemaVersion", 4)
     put("endlessMode", false)
     put("endlessDepth", 0)
+  }
+
+  private fun migrateV4ToV5(v4: JSONObject): JSONObject = JSONObject(v4.toString()).apply {
+    val atEndlessRegionEntrance =
+      optBoolean("endlessMode", false) &&
+        optInt("endlessDepth", 0) > 0 &&
+        isNull("currentNodeId") &&
+        isNull("combat") &&
+        isNull("pendingReward") &&
+        isNull("shopStock") &&
+        isNull("activeEvent") &&
+        !optBoolean("inNonCombatNode", false)
+    put("schemaVersion", 5)
+    put("activeOaths", JSONArray())
+    put("oathAltarPending", atEndlessRegionEntrance)
   }
 
   private fun lastCommandInJson(root: JSONObject): String? {
@@ -564,7 +608,12 @@ object RunSnapshotCodec {
     val paintDeck = BoardPaintDeckState(
       drawBag = decodeStringList(pdObj.getJSONArray("drawBag")).map { decodeTileKind(it) },
       discardBag = decodeStringList(pdObj.getJSONArray("discardBag")).map { decodeTileKind(it) },
-      hueWeightsBp = Hue.entries.associateWith { weightsObj.optInt(it.name, 2000) },
+      hueWeightsBp = buildMap {
+        Hue.WHEEL_ORDER.forEach { put(it, weightsObj.optInt(it.name, 2000)) }
+        if (weightsObj.has(Hue.CINDER.name)) {
+          put(Hue.CINDER, weightsObj.getInt(Hue.CINDER.name))
+        }
+      },
     )
 
     val cdObj = o.getJSONObject("combatDeck")

@@ -8,27 +8,35 @@ package com.example.engine
  */
 object BoardPaintDeck {
 
-  fun computeHueWeights(masterDeck: List<CardInstance>): Map<Hue, Double> {
+  fun computeHueWeights(
+    masterDeck: List<CardInstance>,
+    includeCinder: Boolean = false,
+  ): Map<Hue, Double> {
+    val hues = boardHues(includeCinder)
     val deckSize = masterDeck.size.toDouble()
-    val counts = Hue.entries.associateWith { h ->
+    val counts = hues.associateWith { h ->
       masterDeck.count { GameCatalog.cardById(it.defId).frameHue == h }
     }
-    return Hue.entries.associateWith { h ->
-      val raw = ((counts[h] ?: 0) + 1.0) / (deckSize + 5.0)
+    return hues.associateWith { h ->
+      val raw = ((counts[h] ?: 0) + 1.0) / (deckSize + hues.size)
       maxOf(0.08, raw)
     }
   }
 
-  fun computeHueWeightsBasisPoints(masterDeck: List<CardInstance>): Map<Hue, Int> {
-    val weights = computeHueWeights(masterDeck)
+  fun computeHueWeightsBasisPoints(
+    masterDeck: List<CardInstance>,
+    includeCinder: Boolean = false,
+  ): Map<Hue, Int> {
+    val weights = computeHueWeights(masterDeck, includeCinder)
     return weights.mapValues { (_, w) -> (w * 10000.0).toInt().coerceAtLeast(800) }
   }
 
   fun createInitial(
     masterDeck: List<CardInstance>,
     rng: SeededRng,
+    includeCinder: Boolean = false,
   ): Pair<BoardPaintDeckState, SeededRng> {
-    val weightsBp = computeHueWeightsBasisPoints(masterDeck)
+    val weightsBp = computeHueWeightsBasisPoints(masterDeck, includeCinder)
     val bag = buildWeightedBag(weightsBp)
     val (shuffled, nextRng) = rng.shuffled(bag)
     return BoardPaintDeckState(
@@ -42,7 +50,8 @@ object BoardPaintDeck {
     val totalBp = weightsBp.values.sum().coerceAtLeast(1)
     val bag = mutableListOf<TileKind>()
     // Scale normalized ADR-003 weights into a ~50-tile deterministic paint bag + controlled neutrals
-    for (hue in Hue.entries) {
+    val hues = Hue.WHEEL_ORDER + listOfNotNull(Hue.CINDER.takeIf { Hue.CINDER in weightsBp })
+    for (hue in hues) {
       val bp = weightsBp[hue] ?: 2000
       val count = ((bp * 50 + totalBp / 2) / totalBp).coerceAtLeast(4)
       repeat(count) { bag.add(TileKind.Playable(hue)) }
@@ -52,6 +61,9 @@ object BoardPaintDeck {
     repeat(1) { bag.add(TileKind.Prism) }
     return bag
   }
+
+  private fun boardHues(includeCinder: Boolean): List<Hue> =
+    Hue.WHEEL_ORDER + listOfNotNull(Hue.CINDER.takeIf { includeCinder })
 
   fun drawTileKind(
     deck: BoardPaintDeckState,

@@ -233,6 +233,7 @@ object ProgressionCatalog {
     Hue.MOSS -> "Dissolution"
     Hue.TIDE -> "Concealment"
     Hue.VIOLET -> "Renewal"
+    Hue.CINDER -> "Cinder"
   }
 
   val signatureSkills: Map<HeroClass, SignatureSkillDef> = mapOf(

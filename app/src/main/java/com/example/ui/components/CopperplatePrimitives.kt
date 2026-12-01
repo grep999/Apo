@@ -884,6 +884,7 @@ fun InlineSpoilsAndGrowthOverlay(
   onAdvanceToNode: (String) -> Unit,
   onOpenFullMap: () -> Unit,
   onOpenLegacyRewards: () -> Unit,
+  onRetireEndless: () -> Unit = {},
 ) {
   val reward = run.pendingReward ?: return
   val growth = run.growth
@@ -909,6 +910,7 @@ fun InlineSpoilsAndGrowthOverlay(
     run.actMap.nodes.firstOrNull { it.id == run.currentNodeId }
   }
   val isActBoss = currentNode?.type == MapNodeType.BOSS
+  val isEndlessGuardian = isActBoss && run.endlessMode && run.endlessDepth > 0
   val nextNodes = remember(run.actMap, currentNode) {
     if (currentNode == null || isActBoss) emptyList()
     else currentNode.nextNodeIds.mapNotNull { id -> run.actMap.nodes.firstOrNull { it.id == id } }
@@ -1372,7 +1374,25 @@ fun InlineSpoilsAndGrowthOverlay(
                   contentColor = if (nextNodes.isEmpty()) ObsidianVoid else WarmParchment,
                 ),
               ) {
-                Text(if (isActBoss) "Advance to Act ${run.currentAct + 1} →" else "Inspect 15-Row Map")
+                Text(
+                  when {
+                    isEndlessGuardian -> "Proceed to Oath Altar →"
+                    isActBoss -> "Advance to Act ${run.currentAct + 1} →"
+                    else -> "Inspect 15-Row Map"
+                  },
+                )
+              }
+              if (isEndlessGuardian) {
+                OutlinedButton(
+                  onClick = onRetireEndless,
+                  modifier = Modifier
+                    .weight(1f)
+                    .height(44.dp)
+                    .testTag("inline_retire_endless"),
+                  border = BorderStroke(1.dp, HueViolet),
+                ) {
+                  Text("Retire & Record", color = HueViolet)
+                }
               }
             }
           }

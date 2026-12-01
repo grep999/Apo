@@ -14,7 +14,8 @@ enum class Hue(
   GOLD("Gold", "☀", "GLD"),
   MOSS("Moss", "✦", "MOS"),
   TIDE("Tide", "●", "TID"),
-  VIOLET("Violet", "☾", "VLT");
+  VIOLET("Violet", "☾", "VLT"),
+  CINDER("Cinder", "✧", "CIN");
 
   companion object {
     // ADR-005 ordered Spectrum wheel: Ember -> Gold -> Moss -> Tide -> Violet
@@ -253,6 +254,7 @@ enum class TurnPhase {
 enum class GameOverReason(val label: String) {
   HP_DEPLETED("Fallen in Combat"),
   ZERO_FLASKS("Zero-Flask Collapse"),
+  RETIRED("Frontier Expedition Retired"),
 }
 
 enum class MapNodeType(val label: String) {
@@ -677,7 +679,7 @@ data class RunStats(
 enum class CommandRejectionReason(val message: String) {
   NO_ACTIVE_COMBAT("No active combat encounter."),
   WRONG_PHASE("Action not legal in the current turn phase."),
-  NO_TAPS_REMAINING("All 3 Weave moves have been spent this turn."),
+  NO_TAPS_REMAINING("All Weave moves have been spent this turn."),
   INVALID_BOARD_GROUP("Tap a connected 2+ hue group, 2+ Ash group, or a Prism."),
   NON_ADJACENT_SWAP("Swap two orthogonally adjacent tiles."),
   NO_MATCH_FOR_SWAP("Swap must align 3+ matching tiles in a row or column."),
@@ -703,6 +705,9 @@ enum class CommandRejectionReason(val message: String) {
   PASSIVE_NODE_LOCKED("Unlock the prerequisite Skill Tree node first."),
   SUPPORT_UNAVAILABLE("Selected support is not available."),
   ARTIFACT_UNAVAILABLE("Selected artifact is not available."),
+  OATH_REQUIRED("Bind an Oath before entering this Endless region."),
+  OATH_UNAVAILABLE("That Oath is not offered or is already bound."),
+  OATH_BOUND("Your active Oath forbids this action."),
   WITNESS_ALREADY_USED("Witness can only be used once per turn."),
   RUN_TERMINATED("Expedition has already ended."),
 }
@@ -731,6 +736,8 @@ sealed class GameCommand {
   data object SkipArtifactChoice : GameCommand()
   data object FinishRewards : GameCommand()
   data object ContinueIntoEndless : GameCommand()
+  data class ChooseEndlessOath(val oathId: OathId, val replaceOathId: OathId? = null) : GameCommand()
+  data object RetireEndless : GameCommand()
   data object CampfireRest : GameCommand()
   data class CampfireUpgradeCard(val cardUid: Long) : GameCommand()
   data object CampfireGamble : GameCommand()
@@ -765,6 +772,8 @@ sealed class GameCommand {
     SkipArtifactChoice -> "SKIP_ARTIFACT"
     FinishRewards -> "FINISH_REWARDS"
     ContinueIntoEndless -> "CONTINUE_ENDLESS"
+    is ChooseEndlessOath -> "CHOOSE_ENDLESS_OATH:$oathId,${replaceOathId?.name.orEmpty()}"
+    RetireEndless -> "RETIRE_ENDLESS"
     CampfireRest -> "CAMP_REST"
     is CampfireUpgradeCard -> "CAMP_UPGRADE:$cardUid"
     CampfireGamble -> "CAMP_GAMBLE"
@@ -820,6 +829,14 @@ sealed class GameCommand {
         "SKIP_ARTIFACT" -> SkipArtifactChoice
         "FINISH_REWARDS" -> FinishRewards
         "CONTINUE_ENDLESS" -> ContinueIntoEndless
+        "CHOOSE_ENDLESS_OATH" -> {
+          val oathParts = arg.split(",")
+          ChooseEndlessOath(
+            oathId = OathId.valueOf(oathParts[0]),
+            replaceOathId = oathParts.getOrNull(1)?.takeIf { it.isNotEmpty() }?.let(OathId::valueOf),
+          )
+        }
+        "RETIRE_ENDLESS" -> RetireEndless
         "CAMP_REST" -> CampfireRest
         "CAMP_UPGRADE" -> CampfireUpgradeCard(arg.toLong())
         "CAMP_GAMBLE" -> CampfireGamble
@@ -880,10 +897,12 @@ data class RunState(
   val commandLog: List<String> = emptyList(),
   val endlessMode: Boolean = false,
   val endlessDepth: Int = 0,
+  val activeOaths: List<OathId> = emptyList(),
+  val oathAltarPending: Boolean = false,
 ) {
   companion object {
-    const val CURRENT_SCHEMA_VERSION = 4
-    const val CURRENT_ENGINE_VERSION = 4
-    const val CURRENT_CONTENT_VERSION = 4
+    const val CURRENT_SCHEMA_VERSION = 5
+    const val CURRENT_ENGINE_VERSION = 5
+    const val CURRENT_CONTENT_VERSION = 5
   }
 }
