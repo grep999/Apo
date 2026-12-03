@@ -43,8 +43,9 @@ The release build reads signing configuration from environment variables:
 - `KEYSTORE_PATH`
 - `STORE_PASSWORD`
 - `KEY_PASSWORD`
+- `KEY_ALIAS` (optional; defaults to `upload`)
 
-The key alias is `upload`. Supply production credentials through a secrets manager or protected environment; never commit keystores, passwords, App Check debug tokens, or private keys. The CI workflow creates an ephemeral verification-only key and its artifacts are not production upload artifacts.
+Supply production credentials through a secrets manager or protected environment; never commit keystores, passwords, App Check debug tokens, or private keys. The standard verification workflow creates an ephemeral verification-only key. Its release APK/AAB are not production upload artifacts. A separate manually dispatched `Android Production Release` workflow consumes protected GitHub Actions secrets, verifies the resulting signatures, and uploads production-signed artifacts without publishing them to a store.
 
 ## Product and data behavior
 
@@ -55,4 +56,4 @@ The key alias is `upload`. Supply production credentials through a secrets manag
 
 ## Verification status
 
-The supplied environment had no Gradle executable, wrapper JAR/distribution, Android SDK, ADB, emulator, network/DNS, release keystore, or signing credentials. Therefore the modified source has not been built, its 87 declared tests have not been executed, and no APK/AAB has been generated or device-verified. See `docs/EXECUTION_BLOCKERS.md` before treating this source as releasable.
+The GitHub Actions verification pipeline has executed the current branch's JVM/Robolectric tests, debug and release lint, and debug/release APK/AAB packaging. Its release artifacts are signed with a disposable CI key and are for verification only. The test report and exact commit/run are recorded in `docs/EXECUTION_BLOCKERS.md`. Physical-device install/playtesting, long-session interruption testing, production upload-key signing, and Play Console internal testing remain separate release gates.
