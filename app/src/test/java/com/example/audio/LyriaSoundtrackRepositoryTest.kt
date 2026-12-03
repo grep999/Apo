@@ -47,6 +47,25 @@ class LyriaSoundtrackRepositoryTest {
   }
 
   @Test
+  fun `cached soundtrack metadata rejects path traversal file names`() {
+    val valid = CachedTrackMeta(
+      slot = SoundtrackSlot.EXPLORATION,
+      modelId = SoundtrackModelTier.PRO_FULL_LOOP.modelId,
+      presetId = SoundtrackPreset.INTERLOCKING_PULSE.id,
+      customDirection = "",
+      fileName = "track_exploration_123.mp3",
+      mimeType = "audio/mpeg",
+      byteSize = 256,
+      generatedAtMs = 123,
+    )
+    assertNotNull(CachedTrackMeta.fromJsonOrNull(valid.toJson().toString()))
+
+    val malicious = valid.toJson().toString()
+      .replace("track_exploration_123.mp3", "../../databases/emberfall.db")
+    assertNull(CachedTrackMeta.fromJsonOrNull(malicious))
+  }
+
+  @Test
   fun `repository generates caches reloads replaces and clears tracks atomically`() = runBlocking {
     val dir = tempFolder.newFolder("lyria_cache_test")
     var calls = 0
