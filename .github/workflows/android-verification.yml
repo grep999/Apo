@@ -123,18 +123,18 @@ jobs:
           profile: pixel_2
           disable-animations: true
           script: |
-            set -euo pipefail
+            set -eu
             app_id='com.aistudio.emberfall.k7m2x'
             activity="$app_id/com.example.MainActivity"
 
             verify_launch() {
-              local variant="$1"
+              variant="$1"
               adb logcat -c
               adb shell am start -W -n "$activity"
               sleep 8
-              local pid
+              pid=
               pid="$(adb shell pidof "$app_id" | tr -d '\r' || true)"
-              if [[ -z "$pid" ]]; then
+              if [ -z "$pid" ]; then
                 echo "::error::$variant APK process exited after launch"
                 adb logcat -d -s AndroidRuntime:E
                 exit 1
