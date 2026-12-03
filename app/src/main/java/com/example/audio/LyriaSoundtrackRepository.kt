@@ -113,7 +113,7 @@ data class CachedTrackMeta(
   }
 
   companion object {
-    private val SAFE_TRACK_FILE_NAME = Regex("""track_(exploration|combat)_\\d+\\.(mp3|wav|ogg|m4a)""")
+    private val SAFE_TRACK_FILE_NAME = Regex("""track_(exploration|combat)_\d+\.(mp3|wav|ogg|m4a)""")
 
     fun fromJsonOrNull(raw: String): CachedTrackMeta? = runCatching {
       val obj = JSONObject(raw)
