@@ -1,6 +1,6 @@
 name: Android Production Release
 
-on:
+"on":
   workflow_dispatch:
 
 permissions:
