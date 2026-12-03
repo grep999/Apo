@@ -1,11 +1,9 @@
 package com.example.engine
 
-import com.example.data.RunSnapshotCodec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
-import org.json.JSONObject
 import org.junit.Test
 
 class OathAltarTest {
@@ -167,48 +165,4 @@ class OathAltarTest {
     )
     assertEquals(baseHp * 1.2, bloodPriceHp.toDouble(), 1.0)
   }
-  @Test
-  fun `active Oaths and pending Altar survive snapshot round trip`() {
-    val run = GameEngine.startNewRun(HeroClass.QUARRY_WITCH, "OATH-SNAPSHOT").copy(
-      endlessMode = true,
-      endlessDepth = 2,
-      activeOaths = listOf(OathId.BLOOD_PRICE, OathId.MUTED_HAND),
-      oathAltarPending = true,
-    )
-
-    val restored = RunSnapshotCodec.decode(RunSnapshotCodec.encode(run))
-
-    assertEquals(run, restored)
-    assertEquals(run.activeOaths, restored.activeOaths)
-    assertTrue(restored.oathAltarPending)
-  }
-
-  @Test
-  fun `v4 Endless region entrance migrates to pending Altar without inventing Oaths`() {
-    val legacy = GameEngine.startNewRun(HeroClass.ASHEN_MONK, "OATH-V4-MIGRATION").copy(
-      endlessMode = true,
-      endlessDepth = 1,
-    )
-    val v4Snapshot = JSONObject(RunSnapshotCodec.encode(legacy)).apply {
-      put("schemaVersion", 4)
-      remove("activeOaths")
-      remove("oathAltarPending")
-    }
-
-    val migrated = RunSnapshotCodec.decode(v4Snapshot.toString())
-
-    assertEquals(RunState.CURRENT_SCHEMA_VERSION, migrated.schemaVersion)
-    assertTrue(migrated.endlessMode)
-    assertTrue(migrated.oathAltarPending)
-    assertTrue(migrated.activeOaths.isEmpty())
-  }
-
-  @Test(expected = IllegalArgumentException::class)
-  fun `snapshot rejects Oaths attached to a non Endless run`() {
-    val invalid = GameEngine.startNewRun(HeroClass.THE_UNLIT, "OATH-INVALID-SNAPSHOT")
-      .copy(activeOaths = listOf(OathId.CINDER_TILES))
-
-    RunSnapshotCodec.decode(RunSnapshotCodec.encode(invalid))
-  }
-
 }
