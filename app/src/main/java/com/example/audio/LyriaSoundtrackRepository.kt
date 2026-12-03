@@ -113,11 +113,13 @@ data class CachedTrackMeta(
   }
 
   companion object {
+    private val SAFE_TRACK_FILE_NAME = Regex("""track_(exploration|combat)_\\d+\\.(mp3|wav|ogg|m4a)""")
+
     fun fromJsonOrNull(raw: String): CachedTrackMeta? = runCatching {
       val obj = JSONObject(raw)
       val slot = SoundtrackSlot.entries.firstOrNull { it.id == obj.optString("slot") } ?: return null
       val fileName = obj.optString("fileName").trim()
-      if (fileName.isEmpty()) return null
+      if (!SAFE_TRACK_FILE_NAME.matches(fileName) || !fileName.startsWith("track_${slot.id}_")) return null
       CachedTrackMeta(
         slot = slot,
         modelId = obj.optString("modelId", SoundtrackModelTier.PRO_FULL_LOOP.modelId),
