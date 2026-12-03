@@ -64,6 +64,8 @@ jobs:
 
       - name: Run JVM, Room migration, audio DSP and Robolectric Compose tests
         run: gradle :app:testDebugUnitTest --no-daemon --stacktrace --console=plain
+        env:
+          EMBERFALL_BALANCE_STUDY_RUNS: '500'
 
       - name: Run debug and release lint
         run: gradle :app:lintDebug :app:lintRelease --no-daemon --stacktrace --console=plain
