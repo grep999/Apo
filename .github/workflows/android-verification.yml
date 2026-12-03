@@ -21,7 +21,7 @@ concurrency:
 jobs:
   android-unit-lint-package:
     name: Unit + Robolectric, lint, APK/AAB
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - name: Checkout

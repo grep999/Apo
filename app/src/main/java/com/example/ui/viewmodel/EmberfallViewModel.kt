@@ -204,6 +204,15 @@ class EmberfallViewModel(application: Application) : AndroidViewModel(applicatio
 
   fun onAppBackground() {
     audioEngine.onAppBackground()
+    // ON_PAUSE is the last dependable lifecycle signal before Android may reclaim the process.
+    // Drain every write accepted before this point on the independent IO worker.
+    persistenceScope.launch {
+      try {
+        flushPendingPersistence()
+      } catch (e: Exception) {
+        Log.e("EmberfallViewModel", "Unable to flush run persistence on app background.", e)
+      }
+    }
   }
 
   override fun onCleared() {

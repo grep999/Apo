@@ -8,6 +8,7 @@ name: Android Production Release
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: emberfall-production-release
@@ -29,7 +30,31 @@ jobs:
           grep -q 'ANDROID_KEYSTORE_BASE64' .github/workflows/android-release.yml
           grep -q 'apksigner verify' .github/workflows/android-release.yml
 
+  require-verification:
+    if: github.event_name == 'workflow_dispatch'
+    name: Require successful verification for exact release SHA
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check Android verification result
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          runs="$(gh run list --repo "$GITHUB_REPOSITORY" \
+            --workflow android-verification.yml \
+            --commit "$GITHUB_SHA" --limit 10 \
+            --json status,conclusion,databaseId)"
+          conclusion="$(jq -r '[.[] | select(.status == "completed")][0].conclusion // empty' <<< "$runs")"
+          if [[ "$conclusion" != "success" ]]; then
+            echo "::error::Android verification has not passed for release SHA $GITHUB_SHA."
+            echo "$runs"
+            exit 1
+          fi
+          echo "Android verification passed for $GITHUB_SHA."
+
   signed-release:
+    needs: require-verification
     if: github.event_name == 'workflow_dispatch'
     name: Sign, verify and package production artifacts
     runs-on: ubuntu-latest
