@@ -848,7 +848,7 @@ class EmberfallEngineTest {
 
     assertTrue(result.accepted)
     assertEquals(GameEngine.MAX_COMMAND_LOG_ENTRIES, result.run.commandLog.size)
-    assertEquals("legacy-44", result.run.commandLog.first())
+    assertEquals("legacy-45", result.run.commandLog.first())
     assertEquals(GameCommand.ChooseNode(nodeId).serialize(), result.run.commandLog.last())
   }
 
