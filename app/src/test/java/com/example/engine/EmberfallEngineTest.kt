@@ -2308,6 +2308,68 @@ class EmberfallEngineTest {
     }
     println("SIM_REPORT_D2: attempted=${d2.runsAttempted} completed=${d2.runsCompleted} incomplete=${d2.incompleteRuns} wins=${d2.wins} hpDefeats=${d2.hpDefeats} zeroFlask=${d2.zeroFlaskCollapses} avgTurns=${"%.2f".format(d2.avgTurnsPerRun)} avgAct=${"%.2f".format(d2.avgActReached)}")
   }
+
+  @Test
+  fun `merchant purchases charge exact cinders consume stock and enforce one time limits`() {
+    val initial = GameEngine.startNewRun(HeroClass.ASHEN_MONK, "merchant-transaction-regression")
+    val cardId = GameCatalog.rewardPoolFor(initial.heroClass).first().id
+    val relicId = GameCatalog.rewardRelics()
+      .first { it.id !in initial.relics && it.id != "relic_hermetic_stopper" }.id
+    val run = initial.copy(
+      cinders = 300,
+      flasks = 1,
+      maxFlasks = 3,
+      shopStock = ShopStock(
+        cardIds = listOf(cardId),
+        relicIds = listOf(relicId),
+        flaskPrice = 45,
+        removePrice = 60,
+      ),
+    )
+
+    val cardPrice = GameEngine.cardPrice(GameCatalog.cardById(cardId))
+    val cardPurchase = GameEngine.execute(run, GameCommand.ShopBuyCard(cardId))
+    assertTrue(cardPurchase.accepted)
+    assertEquals(run.cinders - cardPrice, cardPurchase.run.cinders)
+    assertEquals(run.nextCardUid + 1, cardPurchase.run.nextCardUid)
+    assertEquals(run.nextCardUid, cardPurchase.run.masterDeck.last().uid)
+    assertFalse(cardId in cardPurchase.run.shopStock!!.cardIds)
+    val duplicateCard = GameEngine.execute(cardPurchase.run, GameCommand.ShopBuyCard(cardId))
+    assertFalse(duplicateCard.accepted)
+    assertEquals(CommandRejectionReason.SHOP_UNAVAILABLE, duplicateCard.rejectionReason)
+    assertEquals(cardPurchase.run, duplicateCard.run)
+
+    val relicPrice = GameCatalog.relicById(relicId).price
+    val relicPurchase = GameEngine.execute(run, GameCommand.ShopBuyRelic(relicId))
+    assertTrue(relicPurchase.accepted)
+    assertEquals(run.cinders - relicPrice, relicPurchase.run.cinders)
+    assertTrue(relicId in relicPurchase.run.relics)
+    assertFalse(relicId in relicPurchase.run.shopStock!!.relicIds)
+
+    val flaskPurchase = GameEngine.execute(run, GameCommand.ShopBuyFlask)
+    assertTrue(flaskPurchase.accepted)
+    assertEquals(2, flaskPurchase.run.flasks)
+    assertEquals(run.cinders - 45, flaskPurchase.run.cinders)
+    val duplicateFlask = GameEngine.execute(flaskPurchase.run, GameCommand.ShopBuyFlask)
+    assertFalse(duplicateFlask.accepted)
+    assertEquals(CommandRejectionReason.SHOP_UNAVAILABLE, duplicateFlask.rejectionReason)
+
+    val removedUid = run.masterDeck.first().uid
+    val removal = GameEngine.execute(run, GameCommand.ShopRemoveCard(removedUid))
+    assertTrue(removal.accepted)
+    assertEquals(run.cinders - 60, removal.run.cinders)
+    assertFalse(removal.run.masterDeck.any { it.uid == removedUid })
+    val duplicateRemoval = GameEngine.execute(removal.run, GameCommand.ShopRemoveCard(run.masterDeck.last().uid))
+    assertFalse(duplicateRemoval.accepted)
+    assertEquals(CommandRejectionReason.SHOP_UNAVAILABLE, duplicateRemoval.rejectionReason)
+
+    val poorRun = run.copy(cinders = 0)
+    val unaffordable = GameEngine.execute(poorRun, GameCommand.ShopBuyCard(cardId))
+    assertFalse(unaffordable.accepted)
+    assertEquals(CommandRejectionReason.INSUFFICIENT_CINDERS, unaffordable.rejectionReason)
+    assertEquals(poorRun, unaffordable.run)
+  }
+
 }
 
 
