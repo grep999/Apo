@@ -53,7 +53,7 @@ object RunSnapshotCodec {
     root.put("actMap", encodeActMap(run.actMap))
     root.put("stats", encodeStats(run.stats))
     root.put("growth", encodeGrowth(run.growth))
-    root.put("commandLog", JSONArray(run.commandLog))
+    root.put("commandLog", JSONArray(run.commandLog.takeLast(GameEngine.MAX_COMMAND_LOG_ENTRIES)))
     root.put("combat", run.combat?.let { encodeCombat(it) } ?: JSONObject.NULL)
     root.put("pendingReward", run.pendingReward?.let { encodeReward(it) } ?: JSONObject.NULL)
     root.put("shopStock", run.shopStock?.let { encodeShop(it) } ?: JSONObject.NULL)
@@ -133,7 +133,7 @@ object RunSnapshotCodec {
       oathAltarPending = root.optBoolean("oathAltarPending", false),
       stats = decodeStats(root.getJSONObject("stats")),
       growth = root.optJSONObject("growth")?.let { decodeGrowth(it) } ?: CharacterGrowthState(),
-      commandLog = decodeStringList(root.getJSONArray("commandLog")),
+      commandLog = decodeStringList(root.getJSONArray("commandLog")).takeLast(GameEngine.MAX_COMMAND_LOG_ENTRIES),
     )
     validateDecodedRun(decoded)
     return decoded
