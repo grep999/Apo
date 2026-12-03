@@ -123,36 +123,21 @@ jobs:
           profile: pixel_2
           disable-animations: true
           script: |
-            set -eu
-            app_id='com.aistudio.emberfall.k7m2x'
-            activity="$app_id/com.example.MainActivity"
-
-            verify_launch() {
-              variant="$1"
-              adb logcat -c
-              adb shell am start -W -n "$activity"
-              sleep 8
-              pid=
-              pid="$(adb shell pidof "$app_id" | tr -d '\r' || true)"
-              if [ -z "$pid" ]; then
-                echo "::error::$variant APK process exited after launch"
-                adb logcat -d -s AndroidRuntime:E
-                exit 1
-              fi
-              if adb logcat -d -s AndroidRuntime:E | grep -q 'FATAL EXCEPTION'; then
-                echo "::error::$variant APK emitted a fatal Android runtime exception"
-                adb logcat -d -s AndroidRuntime:E
-                exit 1
-              fi
-              echo "$variant APK launched successfully (pid $pid)."
-              adb shell am force-stop "$app_id"
-            }
-
             adb install -r app/build/outputs/apk/debug/app-debug.apk
-            verify_launch "Debug"
-            adb uninstall "$app_id"
+            adb logcat -c
+            adb shell am start -W -n com.aistudio.emberfall.k7m2x/com.example.MainActivity
+            sleep 8
+            adb shell pidof com.aistudio.emberfall.k7m2x | grep -q .
+            if adb logcat -d -s AndroidRuntime:E | grep -q 'FATAL EXCEPTION'; then adb logcat -d -s AndroidRuntime:E; exit 1; fi
+            adb shell am force-stop com.aistudio.emberfall.k7m2x
+            adb uninstall com.aistudio.emberfall.k7m2x
             adb install -r app/build/outputs/apk/release/app-release.apk
-            verify_launch "Release"
+            adb logcat -c
+            adb shell am start -W -n com.aistudio.emberfall.k7m2x/com.example.MainActivity
+            sleep 8
+            adb shell pidof com.aistudio.emberfall.k7m2x | grep -q .
+            if adb logcat -d -s AndroidRuntime:E | grep -q 'FATAL EXCEPTION'; then adb logcat -d -s AndroidRuntime:E; exit 1; fi
+            adb shell am force-stop com.aistudio.emberfall.k7m2x
 
       - name: Upload test reports
         if: always()
