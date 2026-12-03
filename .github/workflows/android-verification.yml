@@ -48,16 +48,16 @@ jobs:
         run: |
           set -euo pipefail
           cp .env.example .env
-          keytool -genkeypair -noprompt -keystore debug.keystore \\
-            -storetype JKS -storepass android -keypass android \\
-            -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \\
+          keytool -genkeypair -noprompt -keystore debug.keystore \
+            -storetype JKS -storepass android -keypass android \
+            -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
             -dname 'CN=Android Debug,O=Android,C=US'
 
       - name: Verify pure-JVM engine boundary
         shell: bash
         run: |
           set -euo pipefail
-          if grep -rnE 'import (android|androidx|dagger|hilt|com\\.example\\.(audio|data|ui))\\.' app/src/main/java/com/example/engine/; then
+          if grep -rnE 'import (android|androidx|dagger|hilt|com\.example\.(audio|data|ui))\.' app/src/main/java/com/example/engine/; then
             echo 'Forbidden Android/framework import in pure-JVM engine.'
             exit 1
           fi
@@ -75,10 +75,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          keytool -genkeypair -noprompt \\
-            -keystore "$RUNNER_TEMP/emberfall-ci-upload.jks" \\
-            -storetype JKS -storepass "$CI_STORE_PASSWORD" -keypass "$CI_KEY_PASSWORD" \\
-            -alias upload -keyalg RSA -keysize 2048 -validity 2 \\
+          keytool -genkeypair -noprompt \
+            -keystore "$RUNNER_TEMP/emberfall-ci-upload.jks" \
+            -storetype JKS -storepass "$CI_STORE_PASSWORD" -keypass "$CI_KEY_PASSWORD" \
+            -alias upload -keyalg RSA -keysize 2048 -validity 2 \
             -dname 'CN=Emberfall CI Verification'
         env:
           CI_STORE_PASSWORD: emberfall-ci-store-only
