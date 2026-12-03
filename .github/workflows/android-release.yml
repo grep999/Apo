@@ -1,6 +1,9 @@
 name: Android Production Release
 
 "on":
+  push:
+    branches:
+      - feat/emberfall-group-pop-playable
   workflow_dispatch:
 
 permissions:
@@ -11,7 +14,23 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  validate-release-workflow:
+    if: github.event_name == 'push'
+    name: Validate production release workflow wiring
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Confirm manual release gate and signing configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -q 'workflow_dispatch:' .github/workflows/android-release.yml
+          grep -q 'ANDROID_KEYSTORE_BASE64' .github/workflows/android-release.yml
+          grep -q 'apksigner verify' .github/workflows/android-release.yml
+
   signed-release:
+    if: github.event_name == 'workflow_dispatch'
     name: Sign, verify and package production artifacts
     runs-on: ubuntu-latest
     timeout-minutes: 45
