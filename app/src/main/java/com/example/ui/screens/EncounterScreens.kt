@@ -447,7 +447,7 @@ fun EventScreen(
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
               Text("Outcome", style = MaterialTheme.typography.labelMedium, color = VerdantHeal)
               Text(
-                text = event.resolvedSummary ?: "",
+                text = event.resolvedSummary,
                 style = MaterialTheme.typography.bodyLarge,
                 color = WarmParchment,
               )
