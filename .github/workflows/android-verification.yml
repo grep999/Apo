@@ -94,6 +94,26 @@ jobs:
           STORE_PASSWORD: emberfall-ci-store-only
           KEY_PASSWORD: emberfall-ci-key-only
 
+      - name: Enable KVM or configure software-emulation fallback
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo modprobe kvm || true
+          if grep -q vmx /proc/cpuinfo; then
+            sudo modprobe kvm_intel || true
+          elif grep -q svm /proc/cpuinfo; then
+            sudo modprobe kvm_amd || true
+          fi
+          sudo udevadm control --reload-rules || true
+          sudo udevadm trigger --name-match=kvm || true
+          if [[ -e /dev/kvm ]]; then
+            sudo chmod 666 /dev/kvm
+            ls -l /dev/kvm
+          else
+            echo "ANDROID_I_WANT_MY_TCG=yes" >> "$GITHUB_ENV"
+            echo "::warning::KVM unavailable; forcing Android emulator TCG software mode."
+          fi
+
       - name: Install and launch debug and release APKs on Android 36 emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -147,7 +167,7 @@ jobs:
             app/build/intermediates/lint_intermediate_text_report/
 
       - name: Upload verification packages
-        if: success()
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: emberfall-verification-packages
