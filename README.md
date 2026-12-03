@@ -21,7 +21,7 @@ Emberfall is a single-player Android puzzle-board roguelike deckbuilder. Its cor
 - Android SDK Platform 36, extension 36.1, and matching build tools.
 - Android Studio or a configured command-line Android SDK.
 
-**Wrapper bootstrap:** the original source archive omitted `gradlew`, `gradlew.bat`, and `gradle/wrapper/gradle-wrapper.jar`. The GitHub import workflow generates and commits the pinned Gradle 9.3.1 wrapper before running the build. If bootstrapping manually, use:
+**Wrapper status:** this branch does not currently contain `gradlew`, `gradlew.bat`, or `gradle/wrapper/gradle-wrapper.jar`. CI provisions Gradle 9.3.1 directly with the Gradle setup action; it does not generate or commit the wrapper. For a reproducible local checkout, generate and commit the pinned wrapper with:
 
 ```bash
 gradle wrapper --gradle-version 9.3.1
