@@ -597,7 +597,7 @@ fun AmbientArenaEmbers(
       val baseX = ((seed * 7.3f) % 1f) * size.width
       val speed = 0.7f + (i % 3) * 0.35f
       val yFrac = (1f - ((phase * speed + seed) % 1f))
-      val sway = sin((phase * 2f * PI + i * 1.4).toDouble()).toFloat() * 14f
+      val sway = sin(phase * 2f * PI + i * 1.4).toFloat() * 14f
       val x = (baseX + sway).coerceIn(0f, size.width)
       val y = yFrac * size.height
       val edgeFade = (minOf(yFrac, 1f - yFrac) * 4f).coerceIn(0f, 1f)
