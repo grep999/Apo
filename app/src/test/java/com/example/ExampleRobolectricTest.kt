@@ -88,7 +88,7 @@ class ExampleRobolectricTest {
   fun `read string from context`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
     val appName = context.getString(R.string.app_name)
-    assertEquals("Oath Altar", appName)
+    assertEquals("Emberfall", appName)
   }
 
   @Test
@@ -386,6 +386,16 @@ class ExampleRobolectricTest {
     val migrated = RunSnapshotCodec.decode(legacyV4.toString())
     assertEquals(emptyList<OathId>(), migrated.activeOaths)
     assertTrue(migrated.oathAltarPending)
+  }
+
+  @Test
+  fun `snapshot rejects Oaths attached to a non Endless run`() {
+    val invalid = GameEngine.startNewRun(HeroClass.THE_UNLIT, "OATH-INVALID-SNAPSHOT")
+      .copy(activeOaths = listOf(OathId.CINDER_TILES))
+
+    assertThrows(IllegalArgumentException::class.java) {
+      RunSnapshotCodec.decode(RunSnapshotCodec.encode(invalid))
+    }
   }
 
   @Test
