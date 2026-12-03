@@ -839,6 +839,20 @@ class EmberfallEngineTest {
   }
 
   @Test
+  fun `accepted commands keep the diagnostic log bounded`() {
+    val start = GameEngine.startNewRun(HeroClass.ASHEN_MONK, "BOUNDED-COMMAND-LOG").copy(
+      commandLog = List(GameEngine.MAX_COMMAND_LOG_ENTRIES + 44) { "legacy-$it" },
+    )
+    val nodeId = GameEngine.availableNodeIds(start).first()
+    val result = GameEngine.execute(start, GameCommand.ChooseNode(nodeId))
+
+    assertTrue(result.accepted)
+    assertEquals(GameEngine.MAX_COMMAND_LOG_ENTRIES, result.run.commandLog.size)
+    assertEquals("legacy-44", result.run.commandLog.first())
+    assertEquals(GameCommand.ChooseNode(nodeId).serialize(), result.run.commandLog.last())
+  }
+
+  @Test
   fun `seed plus command log replay reproduces exact identical RunState`() {
     val base = GameEngine.startNewRun(HeroClass.ASHEN_MONK, "REPLAY-SEED")
     val nodeId = GameEngine.availableNodeIds(base).first()
