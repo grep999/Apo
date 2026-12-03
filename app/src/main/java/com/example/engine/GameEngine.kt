@@ -23,6 +23,7 @@ package com.example.engine
 object GameEngine {
 
   const val MAX_EVENTS_PER_ACTION = 100
+  const val MAX_COMMAND_LOG_ENTRIES = 256
   const val SKIP_CARD_CINDER_BONUS = 12
   const val REROLL_CARDS_COST = 15
   const val CAMPFIRE_GAMBLE_HP_COST = 8
@@ -469,7 +470,7 @@ object GameEngine {
     }
 
     return if (rawResult.accepted) {
-      rawResult.copy(run = rawResult.run.copy(commandLog = rawResult.run.commandLog + command.serialize()))
+      rawResult.copy(run = rawResult.run.copy(commandLog = rawResult.run.commandLog.takeLast(MAX_COMMAND_LOG_ENTRIES - 1) + command.serialize()))
     } else {
       CommandResult(run, accepted = false, rejectionReason = rawResult.rejectionReason)
     }
