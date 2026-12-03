@@ -16,3 +16,11 @@
 local.properties
 .env
 debug.keystore
+
+# Local signing material; never commit upload keys or certificates.
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
