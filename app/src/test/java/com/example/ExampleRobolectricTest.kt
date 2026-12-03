@@ -362,6 +362,18 @@ class ExampleRobolectricTest {
   }
 
   @Test
+  fun `snapshot bounds oversized command history while preserving its newest entry`() {
+    val run = GameEngine.startNewRun(HeroClass.THE_UNLIT, "BOUNDED-SNAPSHOT-LOG").copy(
+      commandLog = List(GameEngine.MAX_COMMAND_LOG_ENTRIES + 44) { "command-$it" },
+    )
+
+    val decoded = RunSnapshotCodec.decode(RunSnapshotCodec.encode(run))
+
+    assertEquals(GameEngine.MAX_COMMAND_LOG_ENTRIES, decoded.commandLog.size)
+    assertEquals("command-${GameEngine.MAX_COMMAND_LOG_ENTRIES + 43}", decoded.commandLog.last())
+  }
+
+  @Test
   fun `snapshot preserves active Oaths and migrates a v4 region entrance to the altar`() {
     val start = GameEngine.startNewRun(HeroClass.ASHEN_MONK, "OATH-SNAPSHOT")
     val (endlessMap, nextMapRng) = CampaignGenerator.generateEndlessMap(2, start.rng.map)
@@ -426,9 +438,9 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `room migration v3 to v4 preserves run history and repository mutex serializes writes`() = runBlocking {
+  fun `room migration v3 to v5 preserves run history and repository mutex serializes writes`() = runBlocking {
     val context = ApplicationProvider.getApplicationContext<Context>()
-    val dbName = "test_migration_v3_v4_${System.nanoTime()}.db"
+    val dbName = "test_migration_v3_v5_${System.nanoTime()}.db"
     context.deleteDatabase(dbName)
 
     // Create a v3 SQLite database matching pre-v4 schema & insert a RunHistory row
@@ -494,7 +506,7 @@ class ExampleRobolectricTest {
     helper.writableDatabase.close()
     helper.close()
 
-    // Open with Room v4 using explicit ALL_MIGRATIONS -> existing row preserved with dreadEndingAchieved = false
+    // Open with Room v5 using explicit ALL_MIGRATIONS -> existing row preserved with dreadEndingAchieved = false
     val roomDb = Room.databaseBuilder(context, EmberfallDatabase::class.java, dbName)
       .addMigrations(*EmberfallDatabase.ALL_MIGRATIONS)
       .allowMainThreadQueries()
@@ -505,6 +517,7 @@ class ExampleRobolectricTest {
       assertEquals(1, history.size)
       assertEquals("LEGACY-V3", history.first().seedLabel)
       assertFalse(history.first().dreadEndingAchieved)
+      assertEquals(0, history.first().endlessDepth)
 
       // Exercise concurrent repository writes under Mutex
       val repo = EmberfallRepository(roomDb.emberfallDao(), SettingsDataStore(context))
@@ -1321,7 +1334,7 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `room migrations v1 to v4 and v2 to v4 preserve active_run run_history and shade_deck data`() = runBlocking {
+  fun `room migrations v1 to v5 and v2 to v5 preserve active_run run_history and shade_deck data`() = runBlocking {
     val context = ApplicationProvider.getApplicationContext<Context>()
     val sampleRun = GameEngine.startNewRun(HeroClass.QUARRY_WITCH, "MIGRATE-ACTIVE")
     val sampleV2Json = JSONObject(RunSnapshotCodec.encode(sampleRun)).apply {
@@ -1329,7 +1342,7 @@ class ExampleRobolectricTest {
       remove("inNonCombatNode")
     }.toString()
 
-    // 1. Real v1 SQLite database -> Room v4 (runs MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+    // 1. Real v1 SQLite database -> Room v5 (runs MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
     val dbNameV1 = "test_migration_v1_v4_${System.nanoTime()}.db"
     context.deleteDatabase(dbNameV1)
     val helperV1 = FrameworkSQLiteOpenHelperFactory().create(
@@ -1394,19 +1407,20 @@ class ExampleRobolectricTest {
     try {
       val repo = EmberfallRepository(roomDbV1.emberfallDao(), SettingsDataStore(context))
       val loaded = repo.loadActiveRun()
-      assertNotNull("Active run must survive v1->v4 migration", loaded)
+      assertNotNull("Active run must survive v1->v5 migration", loaded)
       assertEquals("MIGRATE-ACTIVE", loaded?.seedLabel)
       val history = roomDbV1.emberfallDao().observeRunHistory().first()
       assertEquals(1, history.size)
       assertEquals("LEGACY-V1", history.first().seedLabel)
       assertFalse(history.first().dreadEndingAchieved)
+      assertEquals(0, history.first().endlessDepth)
       assertNull("Newly created shade_deck table should start empty", roomDbV1.emberfallDao().getShadeDeck())
     } finally {
       roomDbV1.close()
       context.deleteDatabase(dbNameV1)
     }
 
-    // 2. Real v2 SQLite database -> Room v4 (runs MIGRATION_2_3, MIGRATION_3_4 preserving shade_deck too)
+    // 2. Real v2 SQLite database -> Room v5 (runs MIGRATION_2_3, MIGRATION_3_4 preserving shade_deck too)
     val dbNameV2 = "test_migration_v2_v4_${System.nanoTime()}.db"
     context.deleteDatabase(dbNameV2)
     val helperV2 = FrameworkSQLiteOpenHelperFactory().create(
