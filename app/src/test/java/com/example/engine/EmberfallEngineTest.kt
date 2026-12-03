@@ -2316,6 +2316,7 @@ class EmberfallEngineTest {
     val relicId = GameCatalog.rewardRelics()
       .first { it.id !in initial.relics && it.id != "relic_hermetic_stopper" }.id
     val run = initial.copy(
+      inNonCombatNode = true,
       cinders = 300,
       flasks = 1,
       maxFlasks = 3,
