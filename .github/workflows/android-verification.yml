@@ -66,6 +66,7 @@ jobs:
         run: gradle :app:testDebugUnitTest --no-daemon --stacktrace --console=plain
         env:
           EMBERFALL_BALANCE_STUDY_RUNS: '500'
+          EMBERFALL_BALANCE_STUDY_DREAD_LEVELS: '0,3'
 
       - name: Run debug and release lint
         run: gradle :app:lintDebug :app:lintRelease --no-daemon --stacktrace --console=plain
@@ -92,6 +93,46 @@ jobs:
           KEYSTORE_PATH: ${{ runner.temp }}/emberfall-ci-upload.jks
           STORE_PASSWORD: emberfall-ci-store-only
           KEY_PASSWORD: emberfall-ci-key-only
+
+      - name: Install and launch debug and release APKs on Android 36 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            app_id='com.aistudio.emberfall.k7m2x'
+            activity="$app_id/com.example.MainActivity"
+
+            verify_launch() {
+              local variant="$1"
+              adb logcat -c
+              adb shell am start -W -n "$activity"
+              sleep 8
+              local pid
+              pid="$(adb shell pidof "$app_id" | tr -d '\r' || true)"
+              if [[ -z "$pid" ]]; then
+                echo "::error::$variant APK process exited after launch"
+                adb logcat -d -s AndroidRuntime:E
+                exit 1
+              fi
+              if adb logcat -d -s AndroidRuntime:E | grep -q 'FATAL EXCEPTION'; then
+                echo "::error::$variant APK emitted a fatal Android runtime exception"
+                adb logcat -d -s AndroidRuntime:E
+                exit 1
+              fi
+              echo "$variant APK launched successfully (pid $pid)."
+              adb shell am force-stop "$app_id"
+            }
+
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            verify_launch "Debug"
+            adb uninstall "$app_id"
+            adb install -r app/build/outputs/apk/release/app-release.apk
+            verify_launch "Release"
 
       - name: Upload test reports
         if: always()
